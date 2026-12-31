@@ -16,7 +16,7 @@ class KeyboardViewController: UIInputViewController {
         var colSpan: CGFloat = 1
         var rowSpan: CGFloat = 1
         var function = false
-        var fontSize: CGFloat = 23
+        var fontSize: CGFloat = 29
     }
 
     private var mode = 0            // 0 letters, 1 digits, 2 symbols
@@ -25,7 +25,7 @@ class KeyboardViewController: UIInputViewController {
     private var keys: [Key] = []
     private var buttons: [UIButton] = []
     private var totalCols: CGFloat = 10
-    private let headerH: CGFloat = 30
+    private let headerH: CGFloat = 28
     private var heightSet = false
     private var bgView: UIImageView?
     private var arLabel: UILabel?
@@ -65,7 +65,7 @@ class KeyboardViewController: UIInputViewController {
         super.viewWillAppear(animated)
         if !heightSet {
             heightSet = true
-            let hc = view.heightAnchor.constraint(equalToConstant: 246)
+            let hc = view.heightAnchor.constraint(equalToConstant: 294)
             hc.priority = UILayoutPriority(999)
             hc.isActive = true
         }
@@ -95,18 +95,18 @@ class KeyboardViewController: UIInputViewController {
                                     col: offset + CGFloat(i), row: CGFloat(r)))
                 }
             }
-            keys.append(Key(title: "\u{21e7}", action: "SHIFT", col: 0, row: 2, colSpan: 1.35, function: true))
+            keys.append(Key(title: "\u{21e7}", action: "SHIFT", col: 0, row: 2, colSpan: 1.15, function: true, fontSize: 20))
             for (i, ch) in "ZXCVBNM".enumerated() {
                 let letter = String(ch)
                 keys.append(Key(title: uppercase ? letter : letter.lowercased(),
                                 action: uppercase ? letter : letter.lowercased(),
-                                col: 1.5 + CGFloat(i), row: 2))
+                                col: 1.3 + CGFloat(i), row: 2))
             }
-            keys.append(Key(title: "\u{232b}", action: "DEL", col: 8.65, row: 2, colSpan: 1.35, function: true))
-            keys.append(Key(title: "123", action: "NUM", col: 0, row: 3, colSpan: 1.35, function: true, fontSize: 17))
-            keys.append(Key(title: "\u{1f600}", action: "EMOJI", col: 1.5, row: 3, colSpan: 1.1, function: true, fontSize: 19))
-            keys.append(Key(title: "space", action: "SPACE", col: 2.75, row: 3, colSpan: 4.5, fontSize: 15))
-            keys.append(Key(title: "\u{23ce}", action: "RET", col: 7.4, row: 3, colSpan: 2.6, function: true))
+            keys.append(Key(title: "\u{232b}", action: "DEL", col: 8.85, row: 2, colSpan: 1.15, function: true, fontSize: 20))
+            keys.append(Key(title: "123", action: "NUM", col: 0, row: 3, colSpan: 1.1, function: true, fontSize: 15))
+            keys.append(Key(title: "\u{1f600}", action: "EMOJI", col: 1.2, row: 3, colSpan: 0.9, function: true, fontSize: 17))
+            keys.append(Key(title: "space", action: "SPACE", col: 2.2, row: 3, colSpan: 5.6, fontSize: 15))
+            keys.append(Key(title: "\u{23ce}", action: "RET", col: 8.0, row: 3, colSpan: 2.0, function: true, fontSize: 20))
         } else {
             totalCols = 5
             let grid: [[String]] = mode == 1
@@ -124,16 +124,16 @@ class KeyboardViewController: UIInputViewController {
                     var action = title
                     var label = title
                     var function = false
-                    var font: CGFloat = 26
+                    var font: CGFloat = 38
                     switch title {
-                    case "DEL": label = "\u{232b}"; function = true
-                    case "RET": label = "\u{23ce}"; function = true
-                    case "EMOJI": label = "\u{1f600}"; function = true; font = 20
-                    case "123": action = "NUM"; function = true; font = 17
-                    case "ABC": function = true; font = 17
-                    case "#@$", "More": action = "SYM"; function = true; font = 16
-                    case "Space": action = "SPACE"; font = 16
-                    case ".,:": action = "."; font = 20
+                    case "DEL": label = "\u{232b}"; function = true; font = 20
+                    case "RET": label = "\u{23ce}"; function = true; font = 20
+                    case "EMOJI": label = "\u{1f600}"; function = true; font = 16
+                    case "123": action = "NUM"; function = true; font = 14
+                    case "ABC": function = true; font = 14
+                    case "#@$", "More": action = "SYM"; function = true; font = 13
+                    case "Space": action = "SPACE"; font = 13
+                    case ".,:": action = "."; font = 22
                     default: break
                     }
                     var key = Key(title: label, action: action, col: CGFloat(c), row: CGFloat(r),
@@ -150,11 +150,11 @@ class KeyboardViewController: UIInputViewController {
             b.setTitleColor(key.action == "TOGGLE"
                 ? (autoSend ? UIColor.systemGreen : UIColor.systemGray) : UIColor.white,
                 for: .normal)
-            b.titleLabel?.font = UIFont.systemFont(ofSize: key.fontSize)
+            b.titleLabel?.font = key.function ? UIFont.systemFont(ofSize: key.fontSize) : UIFont.boldSystemFont(ofSize: key.fontSize)
             b.backgroundColor = key.function
                 ? UIColor(red: 0.16, green: 0.16, blue: 0.17, alpha: 0.78)
                 : UIColor(red: 0.22, green: 0.22, blue: 0.23, alpha: 0.72)
-            b.layer.cornerRadius = 7
+            b.layer.cornerRadius = 9
             b.tag = buttons.count
             // Ungli lagte hi drop — touch-up ka wait nahi, zero delay.
             b.addTarget(self, action: #selector(keyDown(_:)), for: .touchDown)
@@ -176,7 +176,7 @@ class KeyboardViewController: UIInputViewController {
         bgView?.frame = view.bounds
         if let dim = view.viewWithTag(9991) { dim.frame = view.bounds }
         arLabel?.frame = CGRect(x: w * 0.68, y: 0, width: w * 0.31, height: headerH)
-        let gap: CGFloat = 6
+        let gap: CGFloat = 3
         let cols = mode == 0 ? totalCols : 5
         let cellW = (w - gap * (cols + 1)) / cols
         let rowsH = h - headerH
@@ -188,11 +188,23 @@ class KeyboardViewController: UIInputViewController {
                 let hw = w / 10
                 buttons[i].frame = CGRect(x: gap + key.col * hw, y: 2,
                                           width: key.colSpan * hw - gap, height: headerH - 4)
-            } else {
+            } else if mode == 0 {
                 buttons[i].frame = CGRect(
                     x: gap + key.col * (cellW + gap),
                     y: headerH + gap + key.row * (cellH + gap),
                     width: key.colSpan * cellW + (key.colSpan - 1) * gap,
+                    height: key.rowSpan * cellH + (key.rowSpan - 1) * gap)
+            } else {
+                // Digits baray: side columns patlay, number columns choray
+                let weights: [CGFloat] = [0.60, 1.27, 1.27, 1.27, 0.60]
+                let unit = (w - gap * 6) / weights.reduce(0, +)
+                let c = Int(key.col)
+                var x = gap
+                for j in 0..<c { x += weights[j] * unit + gap }
+                buttons[i].frame = CGRect(
+                    x: x,
+                    y: headerH + gap + key.row * (cellH + gap),
+                    width: weights[c] * unit,
                     height: key.rowSpan * cellH + (key.rowSpan - 1) * gap)
             }
         }
