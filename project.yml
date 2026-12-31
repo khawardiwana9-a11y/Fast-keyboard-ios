@@ -14,9 +14,9 @@ targets:
     info:
       path: FastKeyboard/Info.plist
       properties:
-        CFBundleDisplayName: "𓆩𝐀𝐑𓆪"
-        CFBundleShortVersionString: "1.1"
-        CFBundleVersion: "11"
+        CFBundleDisplayName: "AR"
+        CFBundleShortVersionString: "1.2"
+        CFBundleVersion: "12"
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
@@ -35,8 +35,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ar.fastkeyboard
-        MARKETING_VERSION: "1.1"
-        CURRENT_PROJECT_VERSION: "11"
+        MARKETING_VERSION: "1.2"
+        CURRENT_PROJECT_VERSION: "12"
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
         CODE_SIGN_STYLE: Manual
@@ -54,9 +54,9 @@ targets:
     info:
       path: FastKeyboardExtension/Info.plist
       properties:
-        CFBundleDisplayName: "𓆩𝐀𝐑𓆪"
-        CFBundleShortVersionString: "1.1"
-        CFBundleVersion: "11"
+        CFBundleDisplayName: "AR"
+        CFBundleShortVersionString: "1.2"
+        CFBundleVersion: "12"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.keyboard-service
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
@@ -67,8 +67,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ar.fastkeyboard.Keyboard
-        MARKETING_VERSION: "1.1"
-        CURRENT_PROJECT_VERSION: "11"
+        MARKETING_VERSION: "1.2"
+        CURRENT_PROJECT_VERSION: "12"
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
         CODE_SIGN_STYLE: Manual
