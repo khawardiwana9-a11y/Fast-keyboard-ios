@@ -15,8 +15,8 @@ targets:
       path: FastKeyboard/Info.plist
       properties:
         CFBundleDisplayName: "𓆩𝐀𝐑𓆪"
-        CFBundleShortVersionString: "1.0"
-        CFBundleVersion: "10"
+        CFBundleShortVersionString: "1.1"
+        CFBundleVersion: "11"
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
@@ -30,13 +30,13 @@ targets:
         script: |
           python3 -c "import base64,pathlib; src=pathlib.Path('$SRCROOT/FastKeyboard/icon-base64.txt'); dst=pathlib.Path('$SRCROOT/FastKeyboard/Assets.xcassets/AppIcon.appiconset/icon-1024.png'); dst.write_bytes(base64.b64decode(src.read_text()))"
           cd "$SRCROOT/FastKeyboard/Assets.xcassets/AppIcon.appiconset"
-          for sz in 40 58 60 80 87 120 152 167 180; do sips -z $sz $sz icon-1024.png --out icon-$sz.png >/dev/null; done
+          for sz in 40 58 60 80 87 120 180; do sips -z $sz $sz icon-1024.png --out icon-$sz.png >/dev/null; done
         basedOnDependencyAnalysis: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ar.fastkeyboard
-        MARKETING_VERSION: "1.0"
-        CURRENT_PROJECT_VERSION: "10"
+        MARKETING_VERSION: "1.1"
+        CURRENT_PROJECT_VERSION: "11"
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
         CODE_SIGN_STYLE: Manual
@@ -55,8 +55,8 @@ targets:
       path: FastKeyboardExtension/Info.plist
       properties:
         CFBundleDisplayName: "𓆩𝐀𝐑𓆪"
-        CFBundleShortVersionString: "1.0"
-        CFBundleVersion: "10"
+        CFBundleShortVersionString: "1.1"
+        CFBundleVersion: "11"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.keyboard-service
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
@@ -67,8 +67,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ar.fastkeyboard.Keyboard
-        MARKETING_VERSION: "1.0"
-        CURRENT_PROJECT_VERSION: "10"
+        MARKETING_VERSION: "1.1"
+        CURRENT_PROJECT_VERSION: "11"
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
         CODE_SIGN_STYLE: Manual

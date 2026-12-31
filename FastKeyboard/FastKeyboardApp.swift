@@ -1,9 +1,6 @@
 import SwiftUI
 
-let appGroupID = "group.com.ar.fastkeyboard"
-func sharedDefaults() -> UserDefaults {
-    UserDefaults(suiteName: appGroupID) ?? .standard
-}
+func sharedDefaults() -> UserDefaults { .standard }
 
 @main
 struct FastKeyboardApp: App {
