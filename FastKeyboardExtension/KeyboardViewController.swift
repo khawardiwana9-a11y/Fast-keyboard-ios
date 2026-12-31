@@ -40,15 +40,18 @@ class KeyboardViewController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = UIColor.black
-        // Background picture (dimmed) + 𓆩𝐀𝐑𓆪 text
-        if let data = Data(base64Encoded: BgImage.base64),
-           let img = UIImage(data: data) {
+        // Background picture lazily + guarded: agar image fail ho to bhi keyboard khulega.
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, self.bgView == nil,
+                  let data = Data(base64Encoded: BgImage.base64, options: .ignoreUnknownCharacters),
+                  data.count > 0, let img = UIImage(data: data) else { return }
             let iv = UIImageView(image: img)
             iv.contentMode = .scaleAspectFill
             iv.clipsToBounds = true
             iv.alpha = 0.85
-            view.addSubview(iv)
-            bgView = iv
+            iv.frame = self.view.bounds
+            self.view.insertSubview(iv, at: 0)
+            self.bgView = iv
         }
         let dim = UIView()
         dim.backgroundColor = UIColor.black.withAlphaComponent(0.35)
@@ -299,7 +302,7 @@ class KeyboardViewController: UIInputViewController {
                 // Digits baray: side columns patlay, number columns choray
                 let weights: [CGFloat] = [0.60, 1.27, 1.27, 1.27, 0.60]
                 let unit = (w - gap * 6) / weights.reduce(0, +)
-                let c = Int(key.col)
+                let c = min(max(Int(key.col), 0), weights.count - 1)
                 var x = gap
                 for j in 0..<c { x += weights[j] * unit + gap }
                 buttons[i].frame = CGRect(
