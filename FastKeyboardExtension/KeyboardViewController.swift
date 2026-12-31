@@ -34,7 +34,9 @@ class KeyboardViewController: UIInputViewController {
     private enum Mode { case letters, digits, symbols }
     private var mode: Mode = .letters
     private var uppercase = true
-    private var rootStack: UIStackView!
+    private var rootStack: UIStackView?
+    private var globeButton: KeyButton?
+    private var heightConstraint: NSLayoutConstraint?
     private var letterButtons: [(button: KeyButton, letter: String)] = []
     private var shiftButton: KeyButton?
     private var deleteTimer: Timer?
@@ -43,7 +45,7 @@ class KeyboardViewController: UIInputViewController {
     private let bgColor = UIColor(red: 0.11, green: 0.11, blue: 0.12, alpha: 1)      // #1c1c1e
     private let keyColor = UIColor(red: 0.28, green: 0.28, blue: 0.29, alpha: 1)     // #48484a
     private let funcColor = UIColor(red: 0.23, green: 0.23, blue: 0.24, alpha: 1)    // #3a3a3c
-    private let keyHeight: CGFloat = 52
+    private let keyHeight: CGFloat = 46
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -54,7 +56,10 @@ class KeyboardViewController: UIInputViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         loadAutoSend()
-        buildKeyboard()
+        // Sirf pehli dafa build karo; har appear par rebuild karne se
+        // extension flash karke band ho sakta hai (crash loop).
+        if rootStack == nil { buildKeyboard() }
+        globeButton?.isHidden = !needsInputModeSwitchKey
     }
 
     // MARK: - Key factory (touch-down = instant drop, zero delay)
@@ -159,13 +164,13 @@ class KeyboardViewController: UIInputViewController {
     private func equalWidths(_ views: [UIView]) {
         guard let first = views.first else { return }
         for v in views.dropFirst() {
-            v.widthAnchor.constraint(equalTo: first.widthAnchor).isActive = true
+            let c = v.widthAnchor.constraint(equalTo: first.widthAnchor); c.priority = .defaultHigh; c.isActive = true
         }
     }
 
     /// Width multiplier: view ki width = reference * multiplier.
     private func width(_ view: UIView, _ multiplier: CGFloat, of reference: UIView) {
-        view.widthAnchor.constraint(equalTo: reference.widthAnchor, multiplier: multiplier).isActive = true
+        let c = view.widthAnchor.constraint(equalTo: reference.widthAnchor, multiplier: multiplier); c.priority = .defaultHigh; c.isActive = true
     }
 
     private func spacer() -> UIView {
@@ -179,7 +184,21 @@ class KeyboardViewController: UIInputViewController {
 
     private func headerBar() -> UIView {
         let bar = UIView()
-        bar.heightAnchor.constraint(equalToConstant: 32).isActive = true
+        bar.heightAnchor.constraint(equalToConstant: 30).isActive = true
+        let globe = makeKey(symbol: "globe", function: true) { [weak self] in
+            self?.advanceToNextInputMode()
+        }
+        globe.constraints.filter { $0.firstAttribute == .height }.forEach { $0.isActive = false }
+        globe.heightAnchor.constraint(equalToConstant: 30).isActive = true
+        globe.isHidden = !needsInputModeSwitchKey
+        globe.widthAnchor.constraint(equalToConstant: 44).isActive = true
+        globeButton = globe
+        globe.translatesAutoresizingMaskIntoConstraints = false
+        bar.addSubview(globe)
+        NSLayoutConstraint.activate([
+            globe.leadingAnchor.constraint(equalTo: bar.leadingAnchor),
+            globe.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
+        ])
         let toggle = UIButton(type: .custom)
         toggle.setTitle(autoSend ? "Auto-Send: ON" : "Auto-Send: OFF", for: .normal)
         toggle.setTitleColor(autoSend ? .systemGreen : .systemGray, for: .normal)
@@ -213,8 +232,7 @@ class KeyboardViewController: UIInputViewController {
         let row2Keys = "ASDFGHJKL".map { letterKey(String($0)) }
         equalWidths(row2Keys)
         let leftSpacer = spacer(), rightSpacer = spacer()
-        width(leftSpacer, 0.5, of: row2Keys[0])
-        width(rightSpacer, 0.5, of: row2Keys[0])
+        if let first = row2Keys.first { width(leftSpacer, 0.5, of: first); width(rightSpacer, 0.5, of: first) }
         let row2 = hRow([leftSpacer] + row2Keys + [rightSpacer])
 
         // Row 3: [shift] Z X C V B N M [delete]
@@ -227,8 +245,7 @@ class KeyboardViewController: UIInputViewController {
         let row3Keys = "ZXCVBNM".map { letterKey(String($0)) }
         equalWidths(row3Keys)
         let del = deleteKey()
-        width(shift, 1.5, of: row3Keys[0])
-        width(del, 1.5, of: row3Keys[0])
+        if let first = row3Keys.first { width(shift, 1.5, of: first); width(del, 1.5, of: first) }
         let row3 = hRow([shift] + row3Keys + [del])
 
         // Bottom: [123] [emoji] [space wide] [return]
@@ -312,11 +329,11 @@ class KeyboardViewController: UIInputViewController {
         // Row 1 + delete, Row 2 + More
         let (r1, r1Keys) = gridRow(grid[0])
         let del = deleteKey()
-        width(del, 1.0, of: r1Keys[0])
+        if let first = r1Keys.first { width(del, 1.0, of: first) }
         let row1 = hRow([r1, del])
         // r1 ko 4 columns ki jagah do: uski width delete se 4x (+spacing takreeban)
-        NSLayoutConstraint(item: r1, attribute: .width, relatedBy: .equal,
-                           toItem: del, attribute: .width, multiplier: 4, constant: 18).isActive = true
+        let c1 = NSLayoutConstraint(item: r1, attribute: .width, relatedBy: .equal,
+                           toItem: del, attribute: .width, multiplier: 4, constant: 18); c1.priority = .defaultHigh; c1.isActive = true
 
         let (r2, _) = gridRow(grid[1])
         let more = symbols
@@ -327,8 +344,8 @@ class KeyboardViewController: UIInputViewController {
             : cell("More")
         width(more, 1.0, of: del)
         let row2 = hRow([r2, more])
-        NSLayoutConstraint(item: r2, attribute: .width, relatedBy: .equal,
-                           toItem: more, attribute: .width, multiplier: 4, constant: 18).isActive = true
+        let c2 = NSLayoutConstraint(item: r2, attribute: .width, relatedBy: .equal,
+                           toItem: more, attribute: .width, multiplier: 4, constant: 18); c2.priority = .defaultHigh; c2.isActive = true
 
         // Rows 3-4 (4 columns) + tall return (2 rows)
         let (r3, _) = gridRow(grid[2])
@@ -339,8 +356,8 @@ class KeyboardViewController: UIInputViewController {
         let tallReturn = returnKey(height: keyHeight * 2 + 8)
         width(tallReturn, 1.0, of: del)
         let bottom = hRow([leftStack, tallReturn])
-        NSLayoutConstraint(item: leftStack, attribute: .width, relatedBy: .equal,
-                           toItem: tallReturn, attribute: .width, multiplier: 4, constant: 18).isActive = true
+        let c3 = NSLayoutConstraint(item: leftStack, attribute: .width, relatedBy: .equal,
+                           toItem: tallReturn, attribute: .width, multiplier: 4, constant: 18); c3.priority = .defaultHigh; c3.isActive = true
 
         return [row1, row2, bottom]
     }
@@ -356,16 +373,25 @@ class KeyboardViewController: UIInputViewController {
         case .digits: rows = keypadRows(symbols: false)
         case .symbols: rows = keypadRows(symbols: true)
         }
-        rootStack = UIStackView(arrangedSubviews: [headerBar()] + rows)
-        rootStack.axis = .vertical
-        rootStack.spacing = 8
-        rootStack.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(rootStack)
+        let stack = UIStackView(arrangedSubviews: [headerBar()] + rows)
+        stack.axis = .vertical
+        stack.spacing = 7
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(stack)
+        rootStack = stack
+        // Explicit height: header 30 + 4 rows x 46 + spacing. Bina is ke
+        // host chhoti height deta hai aur constraints takrate hain.
+        if heightConstraint == nil {
+            let hc = view.heightAnchor.constraint(equalToConstant: 252)
+            hc.priority = UILayoutPriority(999)
+            hc.isActive = true
+            heightConstraint = hc
+        }
         NSLayoutConstraint.activate([
-            rootStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 5),
-            rootStack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -5),
-            rootStack.topAnchor.constraint(equalTo: view.topAnchor, constant: 2),
-            rootStack.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -6),
+            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 5),
+            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -5),
+            stack.topAnchor.constraint(equalTo: view.topAnchor, constant: 2),
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor, constant: -4),
         ])
     }
 }
