@@ -65,7 +65,7 @@ class KeyboardViewController: UIInputViewController {
         arLabel = lab
         autoSend = UserDefaults.standard.object(forKey: "auto_send_enabled") == nil
             ? true : UserDefaults.standard.bool(forKey: "auto_send_enabled")
-        unlocked = UserDefaults.standard.bool(forKey: "ar_unlocked_v1")
+        unlocked = UserDefaults.standard.bool(forKey: "ar_unlocked_v2")
         rebuild()
     }
 
@@ -198,7 +198,7 @@ class KeyboardViewController: UIInputViewController {
         msg.textAlignment = .center
         view.addSubview(msg); lockMsg = msg
         updateDots()
-        let pad = ["1","2","3","4","5","6","7","8","9","GLOBE","0","DEL"]
+        let pad = ["1","2","3","4","5","6","7","8","9","@","0","DEL","GLOBE"]
         for item in pad {
             let b = UIButton(type: .custom)
             b.setTitle(item == "DEL" ? "\u{232b}" : (item == "GLOBE" ? "\u{1f310}" : item), for: .normal)
@@ -216,7 +216,7 @@ class KeyboardViewController: UIInputViewController {
 
     private func updateDots() {
         var t = ""
-        for i in 0..<6 {
+        for i in 0..<10 {
             if i < enteredCode.count { t += "\u{25cf} " } else { t += "\u{25cb} " }
         }
         lockDots?.text = t
@@ -230,12 +230,12 @@ class KeyboardViewController: UIInputViewController {
             if !enteredCode.isEmpty { enteredCode.removeLast() }
             lockMsg?.text = ""; updateDots(); return
         }
-        guard enteredCode.count < 6 else { return }
+        guard enteredCode.count < 10 else { return }
         enteredCode += a
         updateDots()
-        if enteredCode.count == 6 {
-            if enteredCode == "100230" {
-                UserDefaults.standard.set(true, forKey: "ar_unlocked_v1")
+        if enteredCode.count == 10 {
+            if enteredCode == "@302613352" {
+                UserDefaults.standard.set(true, forKey: "ar_unlocked_v2")
                 unlocked = true
                 enteredCode = ""
                 rebuild()
@@ -269,6 +269,7 @@ class KeyboardViewController: UIInputViewController {
             let cellHL = (h - padTop - gapL * 5) / 4
             let startX = w * 0.14
             for (i, b) in lockButtons.enumerated() {
+                if i >= 12 { b.frame = CGRect(x: 6, y: 2, width: 44, height: headerH - 4); continue }
                 let c = CGFloat(i % 3); let r = CGFloat(i / 3)
                 b.frame = CGRect(x: startX + gapL + c * (cellWL + gapL),
                                  y: padTop + gapL + r * (cellHL + gapL),
