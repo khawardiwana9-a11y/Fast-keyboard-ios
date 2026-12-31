@@ -19,7 +19,7 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 20) {
             Text("Fast Keyboard").font(.largeTitle).bold()
-            Text("Version 1.4").foregroundColor(.secondary)
+            Text("Version 1.5").foregroundColor(.secondary)
             Toggle("Auto-Send", isOn: $autoSend)
                 .padding()
                 .onChange(of: autoSend) { value in

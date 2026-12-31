@@ -2,7 +2,7 @@ name: FastKeyboard
 options:
   bundleIdPrefix: com.khawar
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "15.0"
 targets:
   FastKeyboard:
     type: application
@@ -13,20 +13,21 @@ targets:
       path: FastKeyboard/Info.plist
       properties:
         CFBundleDisplayName: Fast Keyboard
-        CFBundleShortVersionString: "1.4"
-        CFBundleVersion: "5"
+        CFBundleShortVersionString: "1.5"
+        CFBundleVersion: "6"
+        UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
     dependencies:
-      - target: FastKeyboardExtension
+      - target: Keyboard
         embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.khawar.fastkeyboard
-        MARKETING_VERSION: "1.4"
-        CURRENT_PROJECT_VERSION: "5"
+        MARKETING_VERSION: "1.5"
+        CURRENT_PROJECT_VERSION: "6"
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
         CODE_SIGN_STYLE: Manual
@@ -34,7 +35,7 @@ targets:
         CODE_SIGN_IDENTITY: ""
         CODE_SIGNING_ALLOWED: "NO"
         CODE_SIGNING_REQUIRED: "NO"
-  FastKeyboardExtension:
+  Keyboard:
     type: app-extension
     platform: iOS
     sources:
@@ -43,21 +44,20 @@ targets:
       path: FastKeyboardExtension/Info.plist
       properties:
         CFBundleDisplayName: Fast Keyboard
-        CFBundleShortVersionString: "1.4"
-        CFBundleVersion: "5"
+        CFBundleShortVersionString: "1.5"
+        CFBundleVersion: "6"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.keyboard-service
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
           NSExtensionAttributes:
             IsASCIICapable: true
-            PrefersRightToLeft: false
             PrimaryLanguage: en-US
             RequestsOpenAccess: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.khawar.fastkeyboard.keyboard
-        MARKETING_VERSION: "1.4"
-        CURRENT_PROJECT_VERSION: "5"
+        MARKETING_VERSION: "1.5"
+        CURRENT_PROJECT_VERSION: "6"
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
         CODE_SIGN_STYLE: Manual
