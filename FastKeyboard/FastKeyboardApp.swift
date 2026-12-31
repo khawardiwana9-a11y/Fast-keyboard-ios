@@ -43,7 +43,7 @@ struct ContentView: View {
                         codeInput = ""
                     }
                 }
-                .font(.title3).bold()
+                .font(.system(size: 20, weight: .bold))
                 .padding(.horizontal, 40).padding(.vertical, 12)
                 .background(Color.blue).foregroundColor(.white).cornerRadius(10)
                 Text("Note: keyboard pehli dafa khulne par wahan bhi ek dafa code daalna hoga.")
