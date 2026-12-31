@@ -13,16 +13,10 @@ targets:
       path: FastKeyboard/Info.plist
       properties:
         CFBundleDisplayName: Fast Keyboard
-        UILaunchStoryboardName: ""
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-    entitlements:
-      path: FastKeyboard/FastKeyboard.entitlements
-      properties:
-        com.apple.security.application-groups:
-          - group.com.khawar.fastkeyboard
     dependencies:
       - target: FastKeyboardExtension
         embed: true
@@ -50,11 +44,6 @@ targets:
             PrefersRightToLeft: false
             PrimaryLanguage: en-US
             RequestsOpenAccess: true
-    entitlements:
-      path: FastKeyboardExtension/FastKeyboardExtension.entitlements
-      properties:
-        com.apple.security.application-groups:
-          - group.com.khawar.fastkeyboard
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.khawar.fastkeyboard.keyboard
