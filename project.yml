@@ -62,12 +62,3 @@ targets:
         CODE_SIGNING_ALLOWED: "NO"
         CODE_SIGNING_REQUIRED: "NO"
         SKIP_INSTALL: true
-schemes:
-  FastKeyboard:
-    build:
-      targets:
-        FastKeyboard: all
-    run:
-      config: Release
-    archive:
-      config: Release
