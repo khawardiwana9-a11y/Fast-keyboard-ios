@@ -61,18 +61,18 @@ class KeyboardViewController: UIInputViewController {
             rows = [
                 row([key("123") {}, key("1") { self.insert("1") },
                      key("2") { self.insert("2") }, key("3") { self.insert("3") },
-                     key("\u232b") { self.textDocumentProxy.deleteBackward() }]),
+                     key("\u{232b}") { self.textDocumentProxy.deleteBackward() }]),
                 row([key("#@$") { self.insert("#") }, key("4") { self.insert("4") },
                      key("5") { self.insert("5") }, key("6") { self.insert("6") },
                      key("More") { self.insert("@") }]),
                 row([key("ABC") { self.numericMode = false; self.buildKeyboard() },
                      key("7") { self.insert("7") }, key("8") { self.insert("8") },
                      key("9") { self.insert("9") },
-                     key("\u23ce") { self.send() }]),
-                row([key("\u263a") { self.insert("\u263a") },
+                     key("\u{23ce}") { self.send() }]),
+                row([key("\u{263a}") { self.insert("\u{263a}") },
                      key(".,:") { self.insert(".") }, key("0") { self.insert("0") },
                      key("Space") { self.textDocumentProxy.insertText(" ") },
-                     key("\u23ce") { self.send() }]),
+                     key("\u{23ce}") { self.send() }]),
             ]
         } else {
             let letters = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"]
@@ -82,8 +82,8 @@ class KeyboardViewController: UIInputViewController {
             letterRows.append(row([
                 key("123") { self.numericMode = true; self.buildKeyboard() },
                 key("Space") { self.textDocumentProxy.insertText(" ") },
-                key("\u232b") { self.textDocumentProxy.deleteBackward() },
-                key("\u23ce Send") { self.send() },
+                key("\u{232b}") { self.textDocumentProxy.deleteBackward() },
+                key("\u{23ce} Send") { self.send() },
             ]))
             rows = letterRows
         }

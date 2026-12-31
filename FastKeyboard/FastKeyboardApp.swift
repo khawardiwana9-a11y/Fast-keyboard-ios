@@ -21,7 +21,7 @@ struct ContentView: View {
                 .padding()
             Text(autoSend
                  ? "ON: har letter/digit dabate hi newline ke saath send try hoga."
-                 : "OFF: normal typing hogi, send \u23ce button se hoga.")
+                 : "OFF: normal typing hogi, send \u{23ce} button se hoga.")
                 .multilineTextAlignment(.center)
                 .foregroundColor(.secondary)
             Text("Keyboard ON karne ke liye:\nSettings > General > Keyboard > Keyboards > Add New Keyboard > Fast Keyboard\nPhir Fast Keyboard par tap karke Allow Full Access ON karo.")
