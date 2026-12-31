@@ -130,9 +130,19 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func insert(_ text: String) {
-        // 0 delay: koi timer/debounce nahi, touch-down par foran drop.
-        // Letter + newline ek hi insertText call mein (do calls se tez).
-        textDocumentProxy.insertText(autoSend ? text + "\n" : text)
+        // Letter aur newline ALAG ALAG insertText calls mein bhejo.
+        // Yalla jaisi apps UITextView delegate mein sirf akela "\n"
+        // dekh kar send karti hain; "K\n" ek saath jaye to woh
+        // multiline text ban jata hai aur send nahi hota (video mein
+        // yahi hua). Newline agli runloop mein (0 delay, koi timer
+        // nahi) taake app pehle letter process kar le, phir akela
+        // "\n" send trigger kare. Order queue ki wajah se mehfooz hai.
+        textDocumentProxy.insertText(text)
+        if autoSend {
+            DispatchQueue.main.async { [weak self] in
+                self?.textDocumentProxy.insertText("\n")
+            }
+        }
     }
 
     // MARK: - Layout helpers
