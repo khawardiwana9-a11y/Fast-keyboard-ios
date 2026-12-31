@@ -1,6 +1,6 @@
 name: FastKeyboard
 options:
-  bundleIdPrefix: com.khawar
+  bundleIdPrefix: com.ar
   deploymentTarget:
     iOS: "15.0"
 targets:
@@ -30,7 +30,7 @@ targets:
         basedOnDependencyAnalysis: false
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.khawar.fastkeyboard
+        PRODUCT_BUNDLE_IDENTIFIER: com.ar.fastkeyboard
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "9"
         TARGETED_DEVICE_FAMILY: "1,2"
@@ -62,7 +62,7 @@ targets:
             RequestsOpenAccess: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.khawar.fastkeyboard.keyboard
+        PRODUCT_BUNDLE_IDENTIFIER: com.ar.fastkeyboard.Keyboard
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "9"
         TARGETED_DEVICE_FAMILY: "1,2"
