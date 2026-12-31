@@ -1,6 +1,6 @@
 import UIKit
 
-// Fast Keyboard v1.6 — minimal bulletproof keyboard extension.
+// Fast Keyboard v1.3 — minimal bulletproof keyboard extension.
 // Frame-based layout only: no AutoLayout stacks, no SF Symbols,
 // no App Group, no timers. iPhone dark keyboard jaisa design.
 // Auto-Send ON: letter pehle, phir newline alag insertText mein
@@ -29,6 +29,13 @@ class KeyboardViewController: UIInputViewController {
     private var heightSet = false
     private var bgView: UIImageView?
     private var arLabel: UILabel?
+    private var unlocked = false
+    private var enteredCode = ""
+    private var lockTitle: UILabel?
+    private var lockDots: UILabel?
+    private var lockMsg: UILabel?
+    private var lockButtons: [UIButton] = []
+    private var lockActions: [String] = []
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -58,6 +65,7 @@ class KeyboardViewController: UIInputViewController {
         arLabel = lab
         autoSend = UserDefaults.standard.object(forKey: "auto_send_enabled") == nil
             ? true : UserDefaults.standard.bool(forKey: "auto_send_enabled")
+        unlocked = UserDefaults.standard.bool(forKey: "ar_unlocked_v1")
         rebuild()
     }
 
@@ -77,6 +85,12 @@ class KeyboardViewController: UIInputViewController {
         for b in buttons { b.removeFromSuperview() }
         buttons = []
         keys = []
+        for b in lockButtons { b.removeFromSuperview() }
+        lockButtons = []; lockActions = []
+        lockTitle?.removeFromSuperview(); lockTitle = nil
+        lockDots?.removeFromSuperview(); lockDots = nil
+        lockMsg?.removeFromSuperview(); lockMsg = nil
+        if !unlocked { buildLock(); return }
 
         // Header: globe + Auto-Send toggle
         keys.append(Key(title: "\u{1f310}", action: "GLOBE", col: 0, row: -1, colSpan: 1.2, function: true, fontSize: 17))
@@ -164,6 +178,73 @@ class KeyboardViewController: UIInputViewController {
         layoutKeys()
     }
 
+    private func buildLock() {
+        let title = UILabel()
+        title.text = "Code daalo"
+        title.textColor = UIColor.white
+        title.font = UIFont.boldSystemFont(ofSize: 22)
+        title.textAlignment = .center
+        title.shadowColor = UIColor.black; title.shadowOffset = CGSize(width: 0, height: 1)
+        view.addSubview(title); lockTitle = title
+        let dots = UILabel()
+        dots.textColor = UIColor.white
+        dots.font = UIFont.boldSystemFont(ofSize: 30)
+        dots.textAlignment = .center
+        dots.shadowColor = UIColor.black; dots.shadowOffset = CGSize(width: 0, height: 1)
+        view.addSubview(dots); lockDots = dots
+        let msg = UILabel()
+        msg.textColor = UIColor.systemRed
+        msg.font = UIFont.boldSystemFont(ofSize: 15)
+        msg.textAlignment = .center
+        view.addSubview(msg); lockMsg = msg
+        updateDots()
+        let pad = ["1","2","3","4","5","6","7","8","9","GLOBE","0","DEL"]
+        for item in pad {
+            let b = UIButton(type: .custom)
+            b.setTitle(item == "DEL" ? "\u{232b}" : (item == "GLOBE" ? "\u{1f310}" : item), for: .normal)
+            b.setTitleColor(UIColor.white, for: .normal)
+            b.titleLabel?.font = UIFont.boldSystemFont(ofSize: 30)
+            b.backgroundColor = UIColor(red: 0.22, green: 0.22, blue: 0.23, alpha: 0.78)
+            b.layer.cornerRadius = 10
+            b.tag = lockButtons.count
+            b.addTarget(self, action: #selector(lockDown(_:)), for: .touchDown)
+            view.addSubview(b)
+            lockButtons.append(b); lockActions.append(item)
+        }
+        layoutKeys()
+    }
+
+    private func updateDots() {
+        var t = ""
+        for i in 0..<6 { t += i < enteredCode.count ? "\u{25cf} " : "\u{25cb} " }
+        lockDots?.text = t
+    }
+
+    @objc private func lockDown(_ sender: UIButton) {
+        guard sender.tag >= 0, sender.tag < lockActions.count else { return }
+        let a = lockActions[sender.tag]
+        if a == "GLOBE" { advanceToNextInputMode(); return }
+        if a == "DEL" {
+            if !enteredCode.isEmpty { enteredCode.removeLast() }
+            lockMsg?.text = ""; updateDots(); return
+        }
+        guard enteredCode.count < 6 else { return }
+        enteredCode += a
+        updateDots()
+        if enteredCode.count == 6 {
+            if enteredCode == "100230" {
+                UserDefaults.standard.set(true, forKey: "ar_unlocked_v1")
+                unlocked = true
+                enteredCode = ""
+                rebuild()
+            } else {
+                lockMsg?.text = "Ghalat code, dobara try karo"
+                enteredCode = ""
+                updateDots()
+            }
+        }
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         layoutKeys()
@@ -176,6 +257,23 @@ class KeyboardViewController: UIInputViewController {
         bgView?.frame = view.bounds
         if let dim = view.viewWithTag(9991) { dim.frame = view.bounds }
         arLabel?.frame = CGRect(x: w * 0.68, y: 0, width: w * 0.31, height: headerH)
+        if !unlocked {
+            lockTitle?.frame = CGRect(x: 0, y: headerH, width: w, height: 30)
+            lockDots?.frame = CGRect(x: 0, y: headerH + 30, width: w, height: 36)
+            lockMsg?.frame = CGRect(x: 0, y: headerH + 66, width: w, height: 20)
+            let gapL: CGFloat = 6
+            let padTop = headerH + 88
+            let cellWL = (w * 0.72 - gapL * 4) / 3
+            let cellHL = (h - padTop - gapL * 5) / 4
+            let startX = w * 0.14
+            for (i, b) in lockButtons.enumerated() {
+                let c = CGFloat(i % 3); let r = CGFloat(i / 3)
+                b.frame = CGRect(x: startX + gapL + c * (cellWL + gapL),
+                                 y: padTop + gapL + r * (cellHL + gapL),
+                                 width: cellWL, height: cellHL)
+            }
+            return
+        }
         let gap: CGFloat = 3
         let cols = mode == 0 ? totalCols : 5
         let cellW = (w - gap * (cols + 1)) / cols
