@@ -1,6 +1,6 @@
 import UIKit
 
-// Fast Keyboard v1.5 — minimal bulletproof keyboard extension.
+// Fast Keyboard v1.6 — minimal bulletproof keyboard extension.
 // Frame-based layout only: no AutoLayout stacks, no SF Symbols,
 // no App Group, no timers. iPhone dark keyboard jaisa design.
 // Auto-Send ON: letter pehle, phir newline alag insertText mein
@@ -27,10 +27,35 @@ class KeyboardViewController: UIInputViewController {
     private var totalCols: CGFloat = 10
     private let headerH: CGFloat = 30
     private var heightSet = false
+    private var bgView: UIImageView?
+    private var arLabel: UILabel?
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = UIColor(red: 0.11, green: 0.11, blue: 0.12, alpha: 1)
+        view.backgroundColor = UIColor.black
+        // Background picture (dimmed) + 𓆩𝐀𝐑𓆪 text
+        if let data = Data(base64Encoded: BgImage.base64),
+           let img = UIImage(data: data) {
+            let iv = UIImageView(image: img)
+            iv.contentMode = .scaleAspectFill
+            iv.clipsToBounds = true
+            iv.alpha = 0.85
+            view.addSubview(iv)
+            bgView = iv
+        }
+        let dim = UIView()
+        dim.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+        dim.tag = 9991
+        view.addSubview(dim)
+        let lab = UILabel()
+        lab.text = "\u{13029}\u{1d400}\u{1d411}\u{1302a}"
+        lab.textColor = UIColor.white
+        lab.font = UIFont.boldSystemFont(ofSize: 21)
+        lab.textAlignment = .center
+        lab.shadowColor = UIColor.black
+        lab.shadowOffset = CGSize(width: 0, height: 1)
+        view.addSubview(lab)
+        arLabel = lab
         autoSend = UserDefaults.standard.object(forKey: "auto_send_enabled") == nil
             ? true : UserDefaults.standard.bool(forKey: "auto_send_enabled")
         rebuild()
@@ -127,8 +152,8 @@ class KeyboardViewController: UIInputViewController {
                 for: .normal)
             b.titleLabel?.font = UIFont.systemFont(ofSize: key.fontSize)
             b.backgroundColor = key.function
-                ? UIColor(red: 0.23, green: 0.23, blue: 0.24, alpha: 1)
-                : UIColor(red: 0.28, green: 0.28, blue: 0.29, alpha: 1)
+                ? UIColor(red: 0.16, green: 0.16, blue: 0.17, alpha: 0.78)
+                : UIColor(red: 0.22, green: 0.22, blue: 0.23, alpha: 0.72)
             b.layer.cornerRadius = 7
             b.tag = buttons.count
             // Ungli lagte hi drop — touch-up ka wait nahi, zero delay.
@@ -148,6 +173,9 @@ class KeyboardViewController: UIInputViewController {
         let w = view.bounds.width
         let h = view.bounds.height
         guard w > 0, h > headerH else { return }
+        bgView?.frame = view.bounds
+        if let dim = view.viewWithTag(9991) { dim.frame = view.bounds }
+        arLabel?.frame = CGRect(x: w * 0.68, y: 0, width: w * 0.31, height: headerH)
         let gap: CGFloat = 6
         let cols = mode == 0 ? totalCols : 5
         let cellW = (w - gap * (cols + 1)) / cols
