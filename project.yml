@@ -63,3 +63,12 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
         SKIP_INSTALL: true
+schemes:
+  FastKeyboard:
+    build:
+      targets:
+        FastKeyboard: all
+    run:
+      config: Release
+    archive:
+      config: Release
