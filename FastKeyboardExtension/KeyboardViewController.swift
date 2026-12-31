@@ -216,7 +216,9 @@ class KeyboardViewController: UIInputViewController {
 
     private func updateDots() {
         var t = ""
-        for i in 0..<6 { t += i < enteredCode.count ? "\u{25cf} " : "\u{25cb} " }
+        for i in 0..<6 {
+            if i < enteredCode.count { t += "\u{25cf} " } else { t += "\u{25cb} " }
+        }
         lockDots?.text = t
     }
 
