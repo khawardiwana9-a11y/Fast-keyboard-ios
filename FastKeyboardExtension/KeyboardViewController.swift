@@ -11,8 +11,11 @@ class KeyboardViewController: UIInputViewController {
         // App Group GBox signing mein strip ho sakta hai; fallback standard defaults
         UserDefaults(suiteName: appGroupID) ?? .standard
     }
-    private var autoSend: Bool {
-        defaults.object(forKey: "auto_send_enabled") == nil
+    // Cached: har tap par UserDefaults parhna slow hai, is liye setting
+    // sirf keyboard khulne par parhi jati hai, tap par nahi.
+    private var autoSend = true
+    private func loadAutoSend() {
+        autoSend = defaults.object(forKey: "auto_send_enabled") == nil
             ? true : defaults.bool(forKey: "auto_send_enabled")
     }
     private var numericMode = false
@@ -20,7 +23,13 @@ class KeyboardViewController: UIInputViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        loadAutoSend()
         buildKeyboard()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        loadAutoSend()
     }
 
     private func key(_ title: String, action: @escaping () -> Void) -> UIButton {
@@ -32,7 +41,7 @@ class KeyboardViewController: UIInputViewController {
         let button = UIButton(configuration: config)
         button.titleLabel?.font = .systemFont(ofSize: 22)
         button.heightAnchor.constraint(equalToConstant: 52).isActive = true
-        button.addAction(UIAction { _ in action() }, for: .touchUpInside)
+        button.addAction(UIAction { _ in action() }, for: .touchDown)
         return button
     }
 
@@ -43,8 +52,9 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func insert(_ text: String) {
-        textDocumentProxy.insertText(text)
-        if autoSend { textDocumentProxy.insertText("\n") }
+        // 0 delay: koi timer/debounce nahi, touch-down par foran drop.
+        // Letter + newline ek hi insertText call mein (do calls se tez).
+        textDocumentProxy.insertText(autoSend ? text + "\n" : text)
     }
 
     private func send() {
@@ -89,7 +99,8 @@ class KeyboardViewController: UIInputViewController {
         }
         // Auto-Send toggle header
         let toggle = key(autoSend ? "Auto-Send: ON" : "Auto-Send: OFF") {
-            self.defaults.set(!self.autoSend, forKey: "auto_send_enabled")
+            self.autoSend.toggle()
+            self.defaults.set(self.autoSend, forKey: "auto_send_enabled")
             self.buildKeyboard()
         }
         toggle.configuration?.baseBackgroundColor = autoSend ? .systemGreen : .systemGray
