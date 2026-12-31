@@ -13,6 +13,8 @@ targets:
       path: FastKeyboard/Info.plist
       properties:
         CFBundleDisplayName: Fast Keyboard
+        CFBundleShortVersionString: "1.1"
+        CFBundleVersion: "2"
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations:
@@ -41,6 +43,8 @@ targets:
       path: FastKeyboardExtension/Info.plist
       properties:
         CFBundleDisplayName: Fast Keyboard
+        CFBundleShortVersionString: "1.1"
+        CFBundleVersion: "2"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.keyboard-service
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
