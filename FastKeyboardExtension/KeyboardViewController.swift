@@ -42,7 +42,8 @@ class KeyboardViewController: UIInputViewController {
     private var keys: [Key] = []
     private var buttons: [UIButton] = []
     private var totalCols: CGFloat = 10
-    private let headerH: CGFloat = 34
+    private let headerH: CGFloat = 32
+    private var vibrateLevel = 50
     private var heightSet = false
     private var bgView: UIImageView?
     private var arLabel: UILabel?
@@ -101,20 +102,46 @@ class KeyboardViewController: UIInputViewController {
            let arr = try? JSONDecoder().decode([[String]].self, from: d) { dictEntries = arr }
         else if let d = UserDefaults.standard.data(forKey: "shortcut_dict"),
            let arr = try? JSONDecoder().decode([[String]].self, from: d) { dictEntries = arr; saveDict() }
+        vibrateLevel = shared.object(forKey: "vibrate_level") == nil
+            ? (UserDefaults.standard.object(forKey: "vibrate_level") == nil ? 50 : UserDefaults.standard.integer(forKey: "vibrate_level"))
+            : shared.integer(forKey: "vibrate_level")
+        vibrateLevel = min(100, max(1, vibrateLevel))
+        importClipboardSync()
         let savedLimit = UserDefaults.standard.integer(forKey: "alphabet_limit")
         alphabetLimit = savedLimit == 0 ? 1 : min(20, max(1, savedLimit))
         rebuild()
     }
 
+    private func importClipboardSync() {
+        guard let str = UIPasteboard.general.string, str.hasPrefix("FKDICT1:"),
+              let data = Data(base64Encoded: String(str.dropFirst(8))),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+        if let entries = obj["entries"] as? [[String]] {
+            dictEntries = entries; saveDict()
+        }
+        if let vib = obj["vibrate"] as? Int {
+            vibrateLevel = min(100, max(1, vib))
+            shared.set(vibrateLevel, forKey: "vibrate_level")
+            UserDefaults.standard.set(vibrateLevel, forKey: "vibrate_level")
+        }
+    }
+    private func doVibrate() {
+        let style: UIImpactFeedbackGenerator.FeedbackStyle = vibrateLevel < 34 ? .light : (vibrateLevel < 67 ? .medium : .heavy)
+        let gen = UIImpactFeedbackGenerator(style: style)
+        gen.prepare()
+        gen.impactOccurred(intensity: CGFloat(max(1, vibrateLevel)) / 100.0)
+    }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        importClipboardSync()
         if let d = shared.data(forKey: "shortcut_dict"),
            let arr = try? JSONDecoder().decode([[String]].self, from: d) { dictEntries = arr }
         checkAutoCap()
         if unlocked { rebuild() }
         if !heightSet {
             heightSet = true
-            let hc = view.heightAnchor.constraint(equalToConstant: 453)
+            let hc = view.heightAnchor.constraint(equalToConstant: 482)
             hc.priority = UILayoutPriority(750)
             hc.isActive = true
         }
@@ -856,6 +883,7 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func insert(_ text: String) {
+        if text.count == 1 && text.rangeOfCharacter(from: CharacterSet.alphanumerics) != nil { doVibrate() }
         // Dictionary shortcut: Pp/PP/pp -> pura word + auto drop
         let isLetter = text.count == 1 && text.rangeOfCharacter(from: CharacterSet.letters) != nil
         if isLetter && !dictEntries.isEmpty {

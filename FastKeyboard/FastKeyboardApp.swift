@@ -1,7 +1,19 @@
 import SwiftUI
+import UIKit
 
 func sharedDefaults() -> UserDefaults {
     UserDefaults(suiteName: "group.com.khawar.fastkeyboard") ?? .standard
+}
+
+func syncToKeyboard() {
+    let d = sharedDefaults()
+    let dictData = d.data(forKey: "shortcut_dict") ?? UserDefaults.standard.data(forKey: "shortcut_dict") ?? Data("[]".utf8)
+    let entries = (try? JSONDecoder().decode([[String]].self, from: dictData)) ?? []
+    let vib = d.object(forKey: "vibrate_level") == nil ? 50 : d.integer(forKey: "vibrate_level")
+    let payload: [String: Any] = ["entries": entries, "vibrate": vib]
+    if let jd = try? JSONSerialization.data(withJSONObject: payload) {
+        UIPasteboard.general.string = "FKDICT1:" + jd.base64EncodedString()
+    }
 }
 
 @main
@@ -24,6 +36,7 @@ struct DictionaryView: View {
         if let d = try? JSONEncoder().encode(entries) {
             sharedDefaults().set(d, forKey: "shortcut_dict")
             UserDefaults.standard.set(d, forKey: "shortcut_dict")
+            syncToKeyboard()
         }
     }
     var body: some View {
@@ -43,7 +56,7 @@ struct DictionaryView: View {
                 else {
                     entries.removeAll { $0[0].lowercased() == sc.lowercased() }
                     entries.insert([sc, w], at: 0); save()
-                    msg = "Add ho gaya: \(sc) -> \(w)"; word = ""; shortcut = ""
+                    msg = "Add ho gaya: \(sc) -> \(w). Ab keyboard kholo, sync ho jayega."; word = ""; shortcut = ""
                 }
             }.font(.system(size: 19, weight: .bold)).padding(.horizontal, 44).padding(.vertical, 12)
              .background(Color.green).foregroundColor(.white).cornerRadius(10)
@@ -73,6 +86,10 @@ struct ContentView: View {
     @State private var codeInput: String = ""
     @State private var wrong: Bool = false
     @State private var showDict = false
+    @State private var vibrate: Double = {
+        let d = sharedDefaults()
+        return d.object(forKey: "vibrate_level") == nil ? 50 : Double(d.integer(forKey: "vibrate_level"))
+    }()
 
     var body: some View {
         if showDict {
@@ -83,7 +100,7 @@ struct ContentView: View {
         } else {
         VStack(spacing: 20) {
             Text("Fast Keyboard").font(.largeTitle).bold()
-            Text("Version 2.8").foregroundColor(.secondary)
+            Text("Version 2.9").foregroundColor(.secondary)
             if !unlocked {
                 Text("Keyboard lock hai. Code daalo phir unlock hoga.").multilineTextAlignment(.center)
                 SecureField("Code", text: $codeInput)
@@ -113,6 +130,18 @@ struct ContentView: View {
                 Button("📖 Dictionary") { showDict = true }
                     .font(.system(size: 21, weight: .bold)).padding(.horizontal, 44).padding(.vertical, 14)
                     .background(Color.blue).foregroundColor(.white).cornerRadius(12)
+                VStack {
+                    Text("Vibrate: \(Int(vibrate))").bold()
+                    Slider(value: $vibrate, in: 1...100, step: 1) { editing in
+                        if !editing {
+                            sharedDefaults().set(Int(vibrate), forKey: "vibrate_level")
+                            UserDefaults.standard.set(Int(vibrate), forKey: "vibrate_level")
+                            syncToKeyboard()
+                            UIImpactFeedbackGenerator(style: .heavy).impactOccurred(intensity: CGFloat(vibrate / 100))
+                        }
+                    }
+                    Text("1 = halki, 100 = tez. Keyboard kholne par sync hoga.").font(.footnote).foregroundColor(.secondary)
+                }.padding(.horizontal)
                 Text("Keyboard ON karne ke liye:\nSettings > General > Keyboard > Keyboards > Add New Keyboard > Fast Keyboard\nPhir Fast Keyboard par tap karke Allow Full Access ON karo.")
                     .multilineTextAlignment(.center).font(.footnote)
             }
