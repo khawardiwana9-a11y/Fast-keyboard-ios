@@ -41,8 +41,8 @@ class KeyboardViewController: UIInputViewController {
         super.viewDidLoad()
         view.backgroundColor = UIColor.black
         // Background picture lazily + guarded: agar image fail ho to bhi keyboard khulega.
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self, self.bgView == nil,
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self = self, self.bgView == nil, self.view.bounds.width > 0,
                   let data = Data(base64Encoded: BgImage.base64, options: .ignoreUnknownCharacters),
                   data.count > 0, let img = UIImage(data: data) else { return }
             let iv = UIImageView(image: img)
@@ -77,7 +77,7 @@ class KeyboardViewController: UIInputViewController {
         if !heightSet {
             heightSet = true
             let hc = view.heightAnchor.constraint(equalToConstant: 294)
-            hc.priority = UILayoutPriority(999)
+            hc.priority = UILayoutPriority(750)
             hc.isActive = true
         }
     }
@@ -268,8 +268,8 @@ class KeyboardViewController: UIInputViewController {
             lockMsg?.frame = CGRect(x: 0, y: headerH + 66, width: w, height: 20)
             let gapL: CGFloat = 6
             let padTop = headerH + 88
-            let cellWL = (w * 0.72 - gapL * 4) / 3
-            let cellHL = (h - padTop - gapL * 5) / 4
+            let cellWL = max(10, (w * 0.72 - gapL * 4) / 3)
+            let cellHL = max(10, (h - padTop - gapL * 5) / 4)
             let startX = w * 0.14
             for (i, b) in lockButtons.enumerated() {
                 if i >= 12 { b.frame = CGRect(x: 6, y: 2, width: 44, height: headerH - 4); continue }
@@ -282,9 +282,9 @@ class KeyboardViewController: UIInputViewController {
         }
         let gap: CGFloat = 3
         let cols = mode == 0 ? totalCols : 5
-        let cellW = (w - gap * (cols + 1)) / cols
+        let cellW = max(10, (w - gap * (cols + 1)) / cols)
         let rowsH = h - headerH
-        let cellH = (rowsH - gap * 5) / 4
+        let cellH = max(10, (rowsH - gap * 5) / 4)
         for (i, key) in keys.enumerated() {
             guard i < buttons.count else { break }
             if key.row < 0 {
