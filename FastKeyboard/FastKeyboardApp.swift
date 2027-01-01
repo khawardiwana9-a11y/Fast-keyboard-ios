@@ -253,19 +253,24 @@ struct ContentView: View {
                 DictionaryView()
             }
         } else {
+        GeometryReader { geo in
         ZStack {
+            Color.black.ignoresSafeArea()
             if let data = Data(base64Encoded: BgImage.base64, options: .ignoreUnknownCharacters),
                let bg = UIImage(data: data) {
-                Image(uiImage: bg).resizable().scaledToFill().ignoresSafeArea()
-                Color.black.opacity(0.55).ignoresSafeArea()
+                // Pic bilkul middle mein, screen se bahir nahi jayegi
+                Image(uiImage: bg).resizable().scaledToFill()
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
+                Color.black.opacity(0.55)
+                    .frame(width: geo.size.width, height: geo.size.height)
             }
-            VStack {
-                HStack { Spacer(); Text("\u{13029}𝐀𝐑\u{1302a}").font(.system(size: 22, weight: .bold)).foregroundColor(.white) }
-                Spacer()
-            }.padding()
-        VStack(spacing: 20) {
+        ScrollView {
+        VStack(alignment: .center, spacing: 20) {
+            Text("\u{13029}𝐀𝐑\u{1302a}").font(.system(size: 22, weight: .bold)).foregroundColor(.white)
+                .frame(maxWidth: .infinity, alignment: .center)
             Text("Fast Keyboard").font(.largeTitle).bold()
-            Text("Version 3.5").foregroundColor(.secondary)
+            Text("Version 3.6").foregroundColor(.secondary)
             if !unlocked {
                 Text("Keyboard lock hai. Code daalo phir unlock hoga.").multilineTextAlignment(.center)
                 SecureField("Code", text: $codeInput)
@@ -284,7 +289,7 @@ struct ContentView: View {
                 Text("Note: keyboard pehli dafa khulne par wahan bhi ek dafa code daalna hoga.")
                     .font(.footnote).foregroundColor(.secondary).multilineTextAlignment(.center)
             } else {
-                Toggle("Auto-Send", isOn: $autoSend).padding()
+                Toggle("Auto-Send", isOn: $autoSend).frame(maxWidth: .infinity, alignment: .center)
                     .onChange(of: autoSend) { v in
                         sharedDefaults().set(v, forKey: "auto_send_enabled")
                         UserDefaults.standard.set(v, forKey: "auto_send_enabled")
@@ -292,6 +297,7 @@ struct ContentView: View {
                 Text(autoSend ? "ON: har letter/digit dabate hi send try hoga."
                               : "OFF: normal typing hogi, send return button se hoga.")
                     .multilineTextAlignment(.center).foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
                 Button("📖 Dictionary") { showDict = true }
                     .font(.system(size: 21, weight: .bold)).padding(.horizontal, 44).padding(.vertical, 14)
                     .background(Color.blue).foregroundColor(.white).cornerRadius(12)
@@ -321,7 +327,7 @@ struct ContentView: View {
                     .background(Color.orange).foregroundColor(.white).cornerRadius(12)
                 }
                 Text("Picture lagane ke baad keyboard ek dafa kholo, background lag jayega.")
-                    .font(.footnote).foregroundColor(.secondary).multilineTextAlignment(.center).frame(maxWidth: 340)
+                    .font(.footnote).foregroundColor(.secondary).multilineTextAlignment(.center).frame(maxWidth: .infinity, alignment: .center)
                 VStack {
                     Text("Vibrate: \(Int(vibrate))").bold().foregroundColor(.white)
                     Slider(value: $vibrate, in: 0...100, step: 1) { editing in
@@ -333,37 +339,44 @@ struct ContentView: View {
                         }
                     }
                     .accentColor(.green)
-                    .frame(maxWidth: 320)
-                    .padding(.horizontal, 24)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 16)
                     .background(Color.black.opacity(0.45))
                     .cornerRadius(12)
-                    Text("0 = band, 100 = tez. Keyboard kholne par sync hoga.").font(.footnote).foregroundColor(.secondary).multilineTextAlignment(.center)
+                    Text("0 = band, 100 = tez. Keyboard kholne par sync hoga.").font(.footnote).foregroundColor(.secondary).multilineTextAlignment(.center).frame(maxWidth: .infinity, alignment: .center)
                     .onChange(of: vibrate) { v in
                         sharedDefaults().set(Int(v), forKey: "vibrate_level")
                         UserDefaults.standard.set(Int(v), forKey: "vibrate_level")
                         syncToKeyboard()
                     }
-                }.padding(.horizontal)
+                }.frame(maxWidth: .infinity, alignment: .center)
                 VStack {
                     Text("Keyboard Sound: \(Int(sound))").bold().foregroundColor(.white)
                     Slider(value: $sound, in: 0...100, step: 1)
                     .accentColor(.green)
-                    .frame(maxWidth: 320)
-                    .padding(.horizontal, 24)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 16)
                     .background(Color.black.opacity(0.45))
                     .cornerRadius(12)
-                    Text("0 = band, 100 = tez awaz. Keyboard kholne par sync hoga.").font(.footnote).foregroundColor(.secondary).multilineTextAlignment(.center)
+                    Text("0 = band, 100 = tez awaz. Keyboard kholne par sync hoga.").font(.footnote).foregroundColor(.secondary).multilineTextAlignment(.center).frame(maxWidth: .infinity, alignment: .center)
                     .onChange(of: sound) { v in
                         sharedDefaults().set(Int(v), forKey: "sound_level")
                         UserDefaults.standard.set(Int(v), forKey: "sound_level")
                         syncToKeyboard()
                     }
-                }.padding(.horizontal)
+                }.frame(maxWidth: .infinity, alignment: .center)
                 Text("Keyboard ON karne ke liye:\nSettings > General > Keyboard > Keyboards > Add New Keyboard > Fast Keyboard\nPhir Fast Keyboard par tap karke Allow Full Access ON karo.")
-                    .multilineTextAlignment(.center).font(.footnote).frame(maxWidth: 340)
+                    .multilineTextAlignment(.center).font(.footnote).frame(maxWidth: .infinity, alignment: .center)
             }
-            Spacer()
-        }.padding()
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 24)
+        .frame(width: geo.size.width, alignment: .center)
+        }
+        .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .frame(width: geo.size.width, height: geo.size.height)
+        }
         }
         .sheet(isPresented: $showPicker) {
             ImagePicker { img in

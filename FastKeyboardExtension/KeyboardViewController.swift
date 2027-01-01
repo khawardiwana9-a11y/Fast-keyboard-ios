@@ -10,7 +10,7 @@ import AVFoundation
 class KeyboardViewController: UIInputViewController {
 
     private struct Key {
-        let title: String
+        var title: String
         let action: String   // insert text, ya special: DEL RET SHIFT NUM ABC SYM SPACE EMOJI GLOBE TOGGLE
         var col: CGFloat
         var row: CGFloat
@@ -51,6 +51,7 @@ class KeyboardViewController: UIInputViewController {
     private var vibrateLevel = 50
     private var soundLevel = 50
     private var clickPlayer: AVAudioPlayer?
+    private let audioQueue = DispatchQueue(label: "fastkeyboard.click", qos: .userInteractive)
     private var heightSet = false
     private var bgView: UIImageView?
     private var arLabel: UILabel?
@@ -123,6 +124,7 @@ class KeyboardViewController: UIInputViewController {
         importClipboardSync()
         let savedLimit = UserDefaults.standard.integer(forKey: "alphabet_limit")
         alphabetLimit = savedLimit == 0 ? 1 : min(20, max(1, savedLimit))
+        prepareFeedback()
         rebuild()
     }
 
@@ -182,6 +184,7 @@ class KeyboardViewController: UIInputViewController {
     // Quick drop: letter pehle, phir newline ALAG async choti delay se,
     // taake Yalla usay send samjhe, text mein neeche wali line na bane.
     private func sendNewline() {
+        let wasUpper = uppercase
         autoCapNext = true; manualLower = false; typedBuffer = ""; alphabetCount = 0
         // Pehla drop mukammal honay tak dusra letter type nahi hoga, queue mein rukega.
         dropping = true
@@ -194,7 +197,7 @@ class KeyboardViewController: UIInputViewController {
                 self.insert(next)
             }
         }
-        if !capsLock { rebuild() }
+        if !capsLock && uppercase != wasUpper && mode == 0 { rebuild() }
     }
     private func startDeleteRepeat() {
         stopDeleteRepeat()
@@ -215,47 +218,69 @@ class KeyboardViewController: UIInputViewController {
         checkAutoCap()
         if unlocked && uppercase != wasUpper && mode == 0 { rebuild() }
     }
-    private func doVibrate() {
-        // Typing pehle, vibrate baad mein async — type mein delay nahi hoga.
-        guard vibrateLevel > 0 else { return }
-        let level = vibrateLevel
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self else { return }
-            if self.hapticGen == nil {
-                self.hapticGen = UIImpactFeedbackGenerator(style: level < 34 ? .medium : .heavy)
-                self.hapticGen?.prepare()
+    // Feedback typing ke raaste se bilkul bahir: pehle letter + drop,
+    // phir sound background queue par aur vibrate async. Player aur
+    // haptic pehle se tayyar rehte hain, pehli key par bhi delay nahi.
+    private func prepareFeedback() {
+        if vibrateLevel > 0 {
+            if hapticGen == nil {
+                hapticGen = UIImpactFeedbackGenerator(style: vibrateLevel < 34 ? .medium : .heavy)
             }
-            self.hapticGen?.impactOccurred(intensity: max(0.35, CGFloat(level) / 100.0))
+            hapticGen?.prepare()
+        }
+        guard soundLevel > 0 else { return }
+        audioQueue.async { [weak self] in
+            guard let self = self, self.clickPlayer == nil else { return }
+            // iPhone keyboard jaisi choti si "tick": bohat short noise
+            // burst + halki si body tone, tez decay. Lambi sine beep nahi.
+            let rate = 44100, frames = 400
+            var data = Data()
+            func le32(_ v: UInt32) { var x = v.littleEndian; data.append(Data(bytes: &x, count: 4)) }
+            func le16(_ v: UInt16) { var x = v.littleEndian; data.append(Data(bytes: &x, count: 2)) }
+            data.append("RIFF".data(using: .ascii)!); le32(UInt32(36 + frames * 2))
+            data.append("WAVEfmt ".data(using: .ascii)!); le32(16); le16(1); le16(1)
+            le32(UInt32(rate)); le32(UInt32(rate * 2)); le16(2); le16(16)
+            data.append("data".data(using: .ascii)!); le32(UInt32(frames * 2))
+            var seed: UInt32 = 22222
+            var prev = 0.0
+            for i in 0..<frames {
+                let t = Double(i) / Double(rate)
+                seed = seed &* 1664525 &+ 1013904223
+                let noise = Double(Int32(bitPattern: seed)) / Double(Int32.max)
+                let hp = noise - prev * 0.72   // high-pass: sirf tick wali hiss
+                prev = noise
+                let env = exp(-t * 520)
+                let body = sin(2 * Double.pi * 950 * t) * exp(-t * 380) * 0.35
+                let v = Int16(max(-1, min(1, hp * env * 0.8 + body)) * 26000)
+                le16(UInt16(bitPattern: v))
+            }
+            self.clickPlayer = try? AVAudioPlayer(data: data)
+            self.clickPlayer?.prepareToPlay()
         }
     }
-
-    private func playClick() {
-        guard soundLevel > 0 else { return }
-        let level = soundLevel
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self else { return }
-            if self.clickPlayer == nil {
-                // Choti si click tone code se banti hai, volume slider se control hoti hai.
-                let rate = 22050, frames = 700
-                var data = Data()
-                func le32(_ v: UInt32) { var x = v.littleEndian; data.append(Data(bytes: &x, count: 4)) }
-                func le16(_ v: UInt16) { var x = v.littleEndian; data.append(Data(bytes: &x, count: 2)) }
-                data.append("RIFF".data(using: .ascii)!); le32(UInt32(36 + frames * 2))
-                data.append("WAVEfmt ".data(using: .ascii)!); le32(16); le16(1); le16(1)
-                le32(UInt32(rate)); le32(UInt32(rate * 2)); le16(2); le16(16)
-                data.append("data".data(using: .ascii)!); le32(UInt32(frames * 2))
-                for i in 0..<frames {
-                    let t = Double(i) / Double(rate)
-                    let env = exp(-t * 90)
-                    let v = Int16(max(-1, min(1, sin(2 * Double.pi * 1800 * t) * env)) * 28000)
-                    le16(UInt16(bitPattern: v))
+    private func keyFeedback(_ text: String) {
+        guard text.count == 1,
+              text.rangeOfCharacter(from: CharacterSet.alphanumerics) != nil else { return }
+        if vibrateLevel > 0 {
+            let level = vibrateLevel
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                if self.hapticGen == nil {
+                    self.hapticGen = UIImpactFeedbackGenerator(style: level < 34 ? .medium : .heavy)
+                    self.hapticGen?.prepare()
                 }
-                self.clickPlayer = try? AVAudioPlayer(data: data)
-                self.clickPlayer?.prepareToPlay()
+                self.hapticGen?.impactOccurred(intensity: max(0.35, CGFloat(level) / 100.0))
+                self.hapticGen?.prepare()
             }
-            self.clickPlayer?.volume = Float(level) / 100.0
-            self.clickPlayer?.currentTime = 0
-            self.clickPlayer?.play()
+        }
+        if soundLevel > 0 {
+            let level = soundLevel
+            audioQueue.async { [weak self] in
+                guard let self = self, let player = self.clickPlayer else { return }
+                player.volume = Float(level) / 100.0
+                if player.isPlaying { player.currentTime = 0 }
+                player.play()
+            }
         }
     }
 
@@ -267,6 +292,7 @@ class KeyboardViewController: UIInputViewController {
         // Dobara likhna shuru: pehla letter hamesha capital
         if !capsLock { shiftOnce = false; autoCapNext = true; manualLower = false }
         checkAutoCap()
+        prepareFeedback()
         if unlocked { rebuild() }
         if !heightSet {
             heightSet = true
@@ -639,13 +665,13 @@ class KeyboardViewController: UIInputViewController {
         let title = UILabel()
         title.text = "Code daalo"
         title.textColor = UIColor.white
-        title.font = UIFont.boldSystemFont(ofSize: 24)
+        title.font = UIFont.boldSystemFont(ofSize: 16)
         title.textAlignment = .center
         title.shadowColor = UIColor.black; title.shadowOffset = CGSize(width: 0, height: 1)
         view.addSubview(title); lockTitle = title
         let dots = UILabel()
         dots.textColor = UIColor.white
-        dots.font = UIFont.boldSystemFont(ofSize: 34)
+        dots.font = UIFont.boldSystemFont(ofSize: 20)
         dots.textAlignment = .center
         dots.shadowColor = UIColor.black; dots.shadowOffset = CGSize(width: 0, height: 1)
         view.addSubview(dots); lockDots = dots
@@ -740,11 +766,11 @@ class KeyboardViewController: UIInputViewController {
             // digit font is derived from cell height so glyphs can
             // never overflow their key and stack over other rows.
             let compact = h < 380
-            let titleH: CGFloat = compact ? 24 : 30
-            let dotsH: CGFloat = compact ? 28 : 36
-            let msgH: CGFloat = compact ? 16 : 20
-            lockTitle?.font = UIFont.boldSystemFont(ofSize: compact ? 20 : 24)
-            lockDots?.font = UIFont.boldSystemFont(ofSize: compact ? 24 : 34)
+            let titleH: CGFloat = compact ? 16 : 20
+            let dotsH: CGFloat = compact ? 18 : 24
+            let msgH: CGFloat = compact ? 14 : 16
+            lockTitle?.font = UIFont.boldSystemFont(ofSize: compact ? 14 : 16)
+            lockDots?.font = UIFont.boldSystemFont(ofSize: compact ? 16 : 20)
             lockTitle?.frame = CGRect(x: 0, y: headerH, width: w, height: titleH)
             lockDots?.frame = CGRect(x: 0, y: headerH + titleH, width: w, height: dotsH)
             lockMsg?.frame = CGRect(x: 0, y: headerH + titleH + dotsH, width: w, height: msgH)
@@ -753,7 +779,7 @@ class KeyboardViewController: UIInputViewController {
             let padBottom = h - 6
             let cellWL = max(10, (w - gapL * 4) / 3)
             let cellHL = max(10, (padBottom - padTop - gapL * 3) / 4)
-            let digitFont = min(46, max(20, cellHL * 0.60))
+            let digitFont = min(56, max(22, cellHL * 0.72))
             for (i, b) in lockButtons.enumerated() {
                 if i >= 12 {
                     b.titleLabel?.font = UIFont.boldSystemFont(ofSize: 20)
@@ -1089,7 +1115,11 @@ class KeyboardViewController: UIInputViewController {
             autoSend.toggle()
             alphabetCount = 0
             shared.set(autoSend, forKey: "auto_send_enabled"); UserDefaults.standard.set(autoSend, forKey: "auto_send_enabled")
-            rebuild()
+            // Sirf yehi button update karo, rebuild nahi — emoji keyboard
+            // change nahi hoga, scroll wahi rahega jahan tha.
+            keys[sender.tag].title = autoSend ? "Auto: ON" : "Auto: OFF"
+            sender.setTitle(keys[sender.tag].title, for: .normal)
+            sender.setTitleColor(autoSend ? UIColor.systemGreen : UIColor.systemGray, for: .normal)
         default:
             insert(action)
         }
@@ -1124,7 +1154,6 @@ class KeyboardViewController: UIInputViewController {
 
     private func insert(_ text: String) {
         if dropping { pendingInserts.append(text); return }
-        if text.count == 1 && text.rangeOfCharacter(from: CharacterSet.alphanumerics) != nil { doVibrate(); playClick() }
         // Dictionary shortcut: Pp/PP/pp -> pura word + auto drop
         let isLetter = text.count == 1 && text.rangeOfCharacter(from: CharacterSet.letters) != nil
         if isLetter && !dictEntries.isEmpty {
@@ -1135,6 +1164,7 @@ class KeyboardViewController: UIInputViewController {
                 typedBuffer = ""; alphabetCount = 0
                 shiftOnce = false
                 sendNewline()
+                keyFeedback(text)
                 return
             }
         }
@@ -1149,16 +1179,20 @@ class KeyboardViewController: UIInputViewController {
             if !capsLock && (shiftOnce || autoCapNext || manualLower) {
                 shiftOnce = false; autoCapNext = false; manualLower = false
             }
-            if uppercase != wasUpper { rebuild() }
             // agar ye kisi shortcut ki shuruaat hai to drop roko, pura shortcut banne do
             let lower = typedBuffer.lowercased()
             if dictEntries.contains(where: { $0[0].lowercased().hasPrefix(lower) && $0[0].count > lower.count }) {
+                if uppercase != wasUpper { rebuild() }
+                keyFeedback(text)
                 return
             }
+            // Limit 1 par drop foran capital rebuild karega, darmiyan wala
+            // rebuild skip — typing mein delay nahi aayega.
+            if uppercase != wasUpper && !(autoSend && alphabetLimit <= 1) { rebuild() }
         } else {
             typedBuffer = ""
         }
-        guard autoSend else { return }
+        guard autoSend else { keyFeedback(text); return }
         // Limit alphabet, digits aur symbols sab par same kaam karta hai.
         // Emoji count nahi hota.
         let countable = CharacterSet.alphanumerics.union(CharacterSet.punctuationCharacters).union(CharacterSet.symbols)
@@ -1169,5 +1203,6 @@ class KeyboardViewController: UIInputViewController {
             alphabetCount += 1
             if alphabetCount >= alphabetLimit { sendNewline() }
         }
+        keyFeedback(text)
     }
 }
