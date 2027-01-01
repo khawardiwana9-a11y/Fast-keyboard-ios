@@ -85,6 +85,7 @@ class KeyboardViewController: UIInputViewController {
         let dim = UIView()
         dim.backgroundColor = UIColor.black.withAlphaComponent(0.35)
         dim.tag = 9991
+        dim.isUserInteractionEnabled = false
         view.addSubview(dim)
         let lab = UILabel()
         lab.text = "\u{13029}\u{1d400}\u{1d411}\u{1302a}"
@@ -93,6 +94,7 @@ class KeyboardViewController: UIInputViewController {
         lab.textAlignment = .center
         lab.shadowColor = UIColor.black
         lab.shadowOffset = CGSize(width: 0, height: 1)
+        lab.isUserInteractionEnabled = false
         view.addSubview(lab)
         arLabel = lab
         autoSend = shared.object(forKey: "auto_send_enabled") == nil
@@ -119,6 +121,7 @@ class KeyboardViewController: UIInputViewController {
             iv.image = img; iv.frame = view.bounds; iv.isHidden = false
         } else {
             let iv = UIImageView(image: img)
+            iv.isUserInteractionEnabled = false
             iv.contentMode = .scaleAspectFill; iv.clipsToBounds = true; iv.alpha = 0.85
             iv.frame = view.bounds
             view.insertSubview(iv, at: 0); bgView = iv
@@ -126,6 +129,11 @@ class KeyboardViewController: UIInputViewController {
         if let dim = view.viewWithTag(9991) { view.bringSubviewToFront(dim) }
         if let lab = arLabel { view.bringSubviewToFront(lab) }
         for b in buttons { view.bringSubviewToFront(b) }
+        // Lock pad dim ke upar rahe, warna code buttons touch nahi lete
+        if let t = lockTitle { view.bringSubviewToFront(t) }
+        if let d = lockDots { view.bringSubviewToFront(d) }
+        if let m = lockMsg { view.bringSubviewToFront(m) }
+        for b in lockButtons { view.bringSubviewToFront(b) }
         layoutKeys()
     }
     private func importClipboardSync() {
