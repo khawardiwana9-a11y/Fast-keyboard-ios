@@ -14,6 +14,8 @@ func syncToKeyboard() {
     var payload: [String: Any] = ["entries": entries, "vibrate": vib]
     if let bg = d.data(forKey: "bg_image_data") ?? UserDefaults.standard.data(forKey: "bg_image_data") {
         payload["bg"] = bg.base64EncodedString()
+    } else {
+        payload["bg"] = ""
     }
     if let jd = try? JSONSerialization.data(withJSONObject: payload) {
         UIPasteboard.general.string = "FKDICT1:" + jd.base64EncodedString()
@@ -43,12 +45,12 @@ struct ImagePicker: UIViewControllerRepresentable {
 }
 
 func compressedJPEG(_ img: UIImage) -> Data? {
-    let maxSide: CGFloat = 800
+    let maxSide: CGFloat = 520
     let scale = min(1, maxSide / max(img.size.width, img.size.height))
     let size = CGSize(width: img.size.width * scale, height: img.size.height * scale)
     let r = UIGraphicsImageRenderer(size: size)
     let small = r.image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
-    return small.jpegData(compressionQuality: 0.6)
+    return small.jpegData(compressionQuality: 0.45)
 }
 
 @main
@@ -152,7 +154,7 @@ struct ContentView: View {
             }.padding()
         VStack(spacing: 20) {
             Text("Fast Keyboard").font(.largeTitle).bold()
-            Text("Version 3.2").foregroundColor(.secondary)
+            Text("Version 3.3").foregroundColor(.secondary)
             if !unlocked {
                 Text("Keyboard lock hai. Code daalo phir unlock hoga.").multilineTextAlignment(.center)
                 SecureField("Code", text: $codeInput)
@@ -196,12 +198,13 @@ struct ContentView: View {
                         sharedDefaults().removeObject(forKey: "bg_image_data")
                         UserDefaults.standard.removeObject(forKey: "bg_image_data")
                         bgImage = nil
+                        syncToKeyboard()
                     }.foregroundColor(.red)
                 }
                 Text("Picture lagane ke baad keyboard ek dafa kholo, background lag jayega.")
-                    .font(.footnote).foregroundColor(.secondary).multilineTextAlignment(.center)
+                    .font(.footnote).foregroundColor(.secondary).multilineTextAlignment(.center).frame(maxWidth: 340)
                 VStack {
-                    Text("Vibrate: \(Int(vibrate))").bold()
+                    Text("Vibrate: \(Int(vibrate))").bold().foregroundColor(.white)
                     Slider(value: $vibrate, in: 0...100, step: 1) { editing in
                         if !editing {
                             sharedDefaults().set(Int(vibrate), forKey: "vibrate_level")
@@ -210,7 +213,12 @@ struct ContentView: View {
                             if vibrate > 0 { UIImpactFeedbackGenerator(style: .heavy).impactOccurred(intensity: CGFloat(vibrate / 100)) }
                         }
                     }
-                    Text("0 = band, 100 = tez. Keyboard kholne par sync hoga.").font(.footnote).foregroundColor(.secondary)
+                    .accentColor(.green)
+                    .frame(maxWidth: 320)
+                    .padding(.horizontal, 24)
+                    .background(Color.black.opacity(0.45))
+                    .cornerRadius(12)
+                    Text("0 = band, 100 = tez. Keyboard kholne par sync hoga.").font(.footnote).foregroundColor(.secondary).multilineTextAlignment(.center)
                     .onChange(of: vibrate) { v in
                         sharedDefaults().set(Int(v), forKey: "vibrate_level")
                         UserDefaults.standard.set(Int(v), forKey: "vibrate_level")
@@ -218,7 +226,7 @@ struct ContentView: View {
                     }
                 }.padding(.horizontal)
                 Text("Keyboard ON karne ke liye:\nSettings > General > Keyboard > Keyboards > Add New Keyboard > Fast Keyboard\nPhir Fast Keyboard par tap karke Allow Full Access ON karo.")
-                    .multilineTextAlignment(.center).font(.footnote)
+                    .multilineTextAlignment(.center).font(.footnote).frame(maxWidth: 340)
             }
             Spacer()
         }.padding()

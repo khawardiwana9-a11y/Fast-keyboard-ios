@@ -23,7 +23,8 @@ class KeyboardViewController: UIInputViewController {
     private var symTapPending = false
     private var punctCycle = 0
     private var lastPunctTap: TimeInterval = 0
-    private var uppercase: Bool { capsLock || shiftOnce || autoCapNext }
+    private var manualLower = false
+    private var uppercase: Bool { capsLock || shiftOnce || (autoCapNext && !manualLower) }
     private var capsLock = false
     private var shiftOnce = false
     private var autoCapNext = true
@@ -75,17 +76,11 @@ class KeyboardViewController: UIInputViewController {
         view.backgroundColor = UIColor.black
         // Background picture lazily + guarded: agar image fail ho to bhi keyboard khulega.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-            guard let self = self, self.bgView == nil, self.view.bounds.width > 0 else { return }
+            guard let self = self, self.view.bounds.width > 0 else { return }
             let custom = self.shared.data(forKey: "bg_image_data") ?? UserDefaults.standard.data(forKey: "bg_image_data")
             let data = custom ?? Data(base64Encoded: BgImage.base64, options: .ignoreUnknownCharacters)
             guard let data = data, data.count > 0, let img = UIImage(data: data) else { return }
-            let iv = UIImageView(image: img)
-            iv.contentMode = .scaleAspectFill
-            iv.clipsToBounds = true
-            iv.alpha = 0.85
-            iv.frame = self.view.bounds
-            self.view.insertSubview(iv, at: 0)
-            self.bgView = iv
+            self.applyBg(img)
         }
         let dim = UIView()
         dim.backgroundColor = UIColor.black.withAlphaComponent(0.35)
@@ -118,6 +113,21 @@ class KeyboardViewController: UIInputViewController {
         rebuild()
     }
 
+    private var hapticGen: UIImpactFeedbackGenerator?
+    private func applyBg(_ img: UIImage) {
+        if let iv = bgView {
+            iv.image = img; iv.frame = view.bounds; iv.isHidden = false
+        } else {
+            let iv = UIImageView(image: img)
+            iv.contentMode = .scaleAspectFill; iv.clipsToBounds = true; iv.alpha = 0.85
+            iv.frame = view.bounds
+            view.insertSubview(iv, at: 0); bgView = iv
+        }
+        if let dim = view.viewWithTag(9991) { view.bringSubviewToFront(dim) }
+        if let lab = arLabel { view.bringSubviewToFront(lab) }
+        for b in buttons { view.bringSubviewToFront(b) }
+        layoutKeys()
+    }
     private func importClipboardSync() {
         guard let str = UIPasteboard.general.string, str.hasPrefix("FKDICT1:"),
               let data = Data(base64Encoded: String(str.dropFirst(8))),
@@ -125,18 +135,20 @@ class KeyboardViewController: UIInputViewController {
         if let entries = obj["entries"] as? [[String]] {
             dictEntries = entries; saveDict()
         }
-        if let bgB64 = obj["bg"] as? String, let bgData = Data(base64Encoded: bgB64), let img = UIImage(data: bgData) {
-            shared.set(bgData, forKey: "bg_image_data")
-            UserDefaults.standard.set(bgData, forKey: "bg_image_data")
-            if let iv = bgView { iv.image = img }
-            else {
-                let iv = UIImageView(image: img)
-                iv.contentMode = .scaleAspectFill; iv.clipsToBounds = true; iv.alpha = 0.85
-                iv.frame = view.bounds
-                view.insertSubview(iv, at: 0); bgView = iv
+        if let bgB64 = obj["bg"] as? String {
+            if bgB64.isEmpty {
+                shared.removeObject(forKey: "bg_image_data")
+                UserDefaults.standard.removeObject(forKey: "bg_image_data")
+                if let data = Data(base64Encoded: BgImage.base64, options: .ignoreUnknownCharacters),
+                   let img = UIImage(data: data) { applyBg(img) }
+            } else if let bgData = Data(base64Encoded: bgB64), let img = UIImage(data: bgData) {
+                shared.set(bgData, forKey: "bg_image_data")
+                UserDefaults.standard.set(bgData, forKey: "bg_image_data")
+                applyBg(img)
             }
         }
-        if let vib = obj["vibrate"] as? Int {
+        if let vibNum = obj["vibrate"] as? NSNumber {
+            let vib = vibNum.intValue
             vibrateLevel = min(100, max(0, vib))
             shared.set(vibrateLevel, forKey: "vibrate_level")
             UserDefaults.standard.set(vibrateLevel, forKey: "vibrate_level")
@@ -146,7 +158,7 @@ class KeyboardViewController: UIInputViewController {
     // Quick drop: letter pehle, phir newline ALAG async choti delay se,
     // taake Yalla usay send samjhe, text mein neeche wali line na bane.
     private func sendNewline() {
-        autoCapNext = true; typedBuffer = ""; alphabetCount = 0
+        autoCapNext = true; manualLower = false; typedBuffer = ""; alphabetCount = 0
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
             self?.textDocumentProxy.insertText("\n")
         }
@@ -173,10 +185,11 @@ class KeyboardViewController: UIInputViewController {
     }
     private func doVibrate() {
         guard vibrateLevel > 0 else { return }
-        let style: UIImpactFeedbackGenerator.FeedbackStyle = vibrateLevel < 34 ? .light : (vibrateLevel < 67 ? .medium : .heavy)
-        let gen = UIImpactFeedbackGenerator(style: style)
-        gen.prepare()
-        gen.impactOccurred(intensity: CGFloat(vibrateLevel) / 100.0)
+        let style: UIImpactFeedbackGenerator.FeedbackStyle = vibrateLevel < 34 ? .medium : .heavy
+        if hapticGen == nil { hapticGen = UIImpactFeedbackGenerator(style: style) }
+        hapticGen?.prepare()
+        hapticGen?.impactOccurred(intensity: max(0.35, CGFloat(vibrateLevel) / 100.0))
+        hapticGen?.prepare()
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -185,7 +198,7 @@ class KeyboardViewController: UIInputViewController {
         if let d = shared.data(forKey: "shortcut_dict"),
            let arr = try? JSONDecoder().decode([[String]].self, from: d) { dictEntries = arr }
         // Dobara likhna shuru: pehla letter hamesha capital
-        if !capsLock { shiftOnce = false; autoCapNext = true }
+        if !capsLock { shiftOnce = false; autoCapNext = true; manualLower = false }
         checkAutoCap()
         if unlocked { rebuild() }
         if !heightSet {
@@ -228,32 +241,35 @@ class KeyboardViewController: UIInputViewController {
             totalCols = 10
             let rows = ["QWERTYUIOP", "ASDFGHJKL"]
             for (r, rowStr) in rows.enumerated() {
-                let offset: CGFloat = r == 1 ? 0.5 : 0
+                // A/L ke sath khali jagah bhi alphabet keys se cover: row pura width
+                let span = 10.0 / CGFloat(rowStr.count)
                 for (i, ch) in rowStr.enumerated() {
                     let letter = String(ch)
                     keys.append(Key(title: uppercase ? letter : letter.lowercased(),
                                     action: uppercase ? letter : letter.lowercased(),
-                                    col: offset + CGFloat(i), row: CGFloat(r)))
+                                    col: CGFloat(i) * span, row: CGFloat(r), colSpan: span))
                 }
             }
-            keys.append(Key(title: capsLock ? "\u{21ea}" : "\u{21e7}", action: "SHIFT", col: 0, row: 2, colSpan: 1.15, function: true, fontSize: 20))
+            keys.append(Key(title: capsLock ? "\u{21ea}" : "\u{21e7}", action: "SHIFT", col: 0, row: 2, colSpan: 1.3, function: true, fontSize: 20))
+            let zSpan = (10.0 - 2.6) / 7.0
             for (i, ch) in "ZXCVBNM".enumerated() {
                 let letter = String(ch)
                 keys.append(Key(title: uppercase ? letter : letter.lowercased(),
                                 action: uppercase ? letter : letter.lowercased(),
-                                col: 1.3 + CGFloat(i), row: 2))
+                                col: 1.3 + CGFloat(i) * zSpan, row: 2, colSpan: zSpan))
             }
-            keys.append(Key(title: "\u{232b}", action: "DEL", col: 8.85, row: 2, colSpan: 1.15, function: true, fontSize: 20))
+            keys.append(Key(title: "\u{232b}", action: "DEL", col: 8.7, row: 2, colSpan: 1.3, function: true, fontSize: 20))
             keys.append(Key(title: "123", action: "NUM", col: 0, row: 3, colSpan: 1.1, function: true, fontSize: 15))
             keys.append(Key(title: "\u{263a}\u{fe0e}", action: "EMOJI", col: 1.2, row: 3, colSpan: 0.8, function: true, fontSize: 22))
             keys.append(Key(title: "#$", action: "SYM", col: 2.1, row: 3, colSpan: 0.8, function: true, fontSize: 13))
-            keys.append(Key(title: "space", action: "SPACE", col: 3.0, row: 3, colSpan: 4.5, fontSize: 15))
+            keys.append(Key(title: ".,:", action: "PUNCT", col: 3.0, row: 3, colSpan: 0.8, function: true, fontSize: 13))
+            keys.append(Key(title: "space", action: "SPACE", col: 3.9, row: 3, colSpan: 3.6, fontSize: 15))
             keys.append(Key(title: "\u{23ce}", action: "RET", col: 7.6, row: 3, colSpan: 2.4, function: true, fontSize: 32))
         } else if mode == 1 {
             totalCols = 5
             // More khatam: send button row1 se row3 tak tall/bara
             let grid: [[String]] = [["123", "1", "2", "3", "DEL"],
-                   ["GLOBE", "4", "5", "6", "RET"],
+                   ["SYM", "4", "5", "6", "RET"],
                    ["ABC", "7", "8", "9", ""],
                    ["EMOJI", ".,:", "0", "Space", ""]]
             for (r, rowArr) in grid.enumerated() {
@@ -269,7 +285,7 @@ class KeyboardViewController: UIInputViewController {
                     case "EMOJI": label = "\u{263a}\u{fe0e}"; function = true; font = 24
                     case "123": action = "NUM"; function = true; font = 14
                     case "ABC": function = true; font = 14
-                    case "GLOBE": label = "\u{1f310}"; function = true; font = 18
+                    case "SYM": label = "#$"; function = true; font = 16
                     case "Space": action = "SPACE"; font = 13
                     case ".,:": action = "PUNCT"; font = 22
                     default: break
@@ -318,9 +334,10 @@ class KeyboardViewController: UIInputViewController {
             b.addTarget(self, action: #selector(keyDown(_:)), for: .touchDown)
             b.addTarget(self, action: #selector(keyUp(_:)), for: [.touchUpInside, .touchUpOutside, .touchCancel])
             if key.action == "SPACE" {
-                let lp = UILongPressGestureRecognizer(target: self, action: #selector(spaceLong(_:)))
-                lp.minimumPressDuration = 2.0
-                b.addGestureRecognizer(lp)
+                // Normal daba kar drag: cursor aage/peeche, 2 second hold nahi.
+                let pan = UIPanGestureRecognizer(target: self, action: #selector(spacePan(_:)))
+                pan.maximumNumberOfTouches = 1
+                b.addGestureRecognizer(pan)
             }
             view.addSubview(b)
             buttons.append(b)
@@ -352,7 +369,7 @@ class KeyboardViewController: UIInputViewController {
         view.addSubview(panel); panelView = panel
         let abc = panelButton("ABC", "ABC", font: 16)
         panel.addSubview(abc)
-        let globe = panelButton("\u{1f310}", "GLOBE", font: 16)
+        let globe = panelButton("#$", "SYM", font: 16)
         panel.addSubview(globe)
         let del = panelButton("\u{232b}", "DEL", font: 18)
         panel.addSubview(del)
@@ -504,6 +521,7 @@ class KeyboardViewController: UIInputViewController {
         }
         switch a {
         case "ABC": mode = 0; rebuild()
+        case "SYM": mode = 2; rebuild()
         case "GLOBE": advanceToNextInputMode()
         case "DEL": textDocumentProxy.deleteBackward()
         case "FIELD:0": settingsField = 0; rebuild()
@@ -697,11 +715,16 @@ class KeyboardViewController: UIInputViewController {
                 buttons[i].frame = CGRect(x: gap + key.col * hw, y: 2,
                                           width: key.colSpan * hw - gap, height: headerH - 4)
             } else if mode != 1 {
+                // Neeche wali row (123/emoji/#$/space/send) thodi bareek
+                let bottomH = cellH * 0.85
+                let topH = (rowsH - gap * 5 - bottomH) / 3
+                let rowH = key.row >= 3 ? bottomH : topH
+                let rowY = headerH + suggestH + gap + (key.row >= 3 ? 3 * (topH + gap) : key.row * (topH + gap))
                 buttons[i].frame = CGRect(
                     x: gap + key.col * (cellW + gap),
-                    y: headerH + suggestH + gap + key.row * (cellH + gap),
+                    y: rowY,
                     width: key.colSpan * cellW + (key.colSpan - 1) * gap,
-                    height: key.rowSpan * cellH + (key.rowSpan - 1) * gap)
+                    height: rowH)
             } else {
                 // Digits baray: side columns patlay, number columns choray
                 let weights: [CGFloat] = [0.55, 1.22, 1.22, 1.22, 0.80]
@@ -806,10 +829,11 @@ class KeyboardViewController: UIInputViewController {
             rebuild()
         }
     }
-    @objc private func spaceLong(_ g: UILongPressGestureRecognizer) {
+    @objc private func spacePan(_ g: UIPanGestureRecognizer) {
         let loc = g.location(in: view)
         switch g.state {
         case .began:
+            // Drag shuru hote hi cursor mode; sirf tap par space lagega (keyUp).
             pendingSpace = false; cursorMode = true
             cursorStartX = loc.x; cursorMoved = 0
             hidePreview()
@@ -904,12 +928,16 @@ class KeyboardViewController: UIInputViewController {
         case "SHIFT":
             let now = Date().timeIntervalSince1970
             if capsLock {
-                capsLock = false; shiftOnce = false
+                capsLock = false; shiftOnce = false; manualLower = false
             } else if now - lastShiftTap < 0.4 {
-                capsLock = true; shiftOnce = false; autoCapNext = false
+                capsLock = true; shiftOnce = false; autoCapNext = false; manualLower = false
+            } else if manualLower {
+                manualLower = false; shiftOnce = true
+            } else if uppercase {
+                // pehla capital hai, shift dabane se apni marzi se chota
+                manualLower = true; shiftOnce = false
             } else {
-                shiftOnce = !shiftOnce
-                if shiftOnce { autoCapNext = false }
+                shiftOnce = true
             }
             lastShiftTap = now
             rebuild()
@@ -918,18 +946,10 @@ class KeyboardViewController: UIInputViewController {
         case "ABC":
             mode = 0; rebuild()
         case "SYM":
-            // #@$ ek click = pehla special, do click = dusra special
-            if symTapPending {
-                symTapPending = false
-                mode = 5; rebuild()
-            } else {
-                symTapPending = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { [weak self] in
-                    guard let self = self, self.symTapPending else { return }
-                    self.symTapPending = false
-                    self.mode = 2; self.rebuild()
-                }
-            }
+            // #$ ek tap = pehla page foran, dusra alag tap = dusra page
+            symTapPending = false
+            mode = (mode == 2) ? 5 : 2
+            rebuild()
         case "SYM2":
             mode = 5; rebuild()
         case "PUNCT":
@@ -964,16 +984,18 @@ class KeyboardViewController: UIInputViewController {
 
     private func openHostApp() {
         guard let url = URL(string: "fastkeyboard://settings") else { return }
-        if let ctx = extensionContext {
-            ctx.open(url, completionHandler: nil)
-            return
-        }
+        // Keyboard extension mein extensionContext.open aksar fail hota hai,
+        // is liye pehle responder chain wala tareeqa, phir extensionContext.
         var responder: UIResponder? = self
         let sel = NSSelectorFromString("openURL:")
         while let r = responder {
-            if r.responds(to: sel) { r.perform(sel, with: url); return }
+            if r.responds(to: sel) {
+                _ = r.perform(sel, with: url)
+                return
+            }
             responder = r.next
         }
+        extensionContext?.open(url, completionHandler: nil)
     }
 
     private func insert(_ text: String) {
@@ -999,8 +1021,8 @@ class KeyboardViewController: UIInputViewController {
             typedBuffer += text
             if typedBuffer.count > 20 { typedBuffer = String(typedBuffer.suffix(20)) }
             // pehla capital, baqi small; caps lock mein capital rehta hai
-            if !capsLock && (shiftOnce || autoCapNext) {
-                shiftOnce = false; autoCapNext = false
+            if !capsLock && (shiftOnce || autoCapNext || manualLower) {
+                shiftOnce = false; autoCapNext = false; manualLower = false
             }
             if uppercase != wasUpper { rebuild() }
             // agar ye kisi shortcut ki shuruaat hai to drop roko, pura shortcut banne do
