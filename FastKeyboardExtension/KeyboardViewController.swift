@@ -424,13 +424,18 @@ class KeyboardViewController: UIInputViewController {
         // Letter pehle, newline alag — Yalla akela "\n" send karta hai.
         textDocumentProxy.insertText(text)
         guard autoSend else { return }
-        let isAlphabet = text.count == 1 && text.rangeOfCharacter(from: CharacterSet.letters) != nil
+        // Limit alphabet, digits aur symbols sab par same kaam karta hai.
+        // Emoji count nahi hota.
+        let countable = CharacterSet.alphanumerics.union(CharacterSet.punctuationCharacters).union(CharacterSet.symbols)
+        let isCountable = text.count == 1 && text.rangeOfCharacter(from: countable) != nil
         if alphabetLimit <= 1 {
-            alphabetCount = 0
-            DispatchQueue.main.async { [weak self] in
-                self?.textDocumentProxy.insertText("\n")
+            if isCountable {
+                alphabetCount = 0
+                DispatchQueue.main.async { [weak self] in
+                    self?.textDocumentProxy.insertText("\n")
+                }
             }
-        } else if isAlphabet {
+        } else if isCountable {
             alphabetCount += 1
             if alphabetCount >= alphabetLimit {
                 alphabetCount = 0
