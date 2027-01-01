@@ -55,6 +55,14 @@ class KeyboardViewController: UIInputViewController {
     private var lockActions: [String] = []
     private var previewView: UIView?
     private var previewLabel: UILabel?
+    private let suggestH: CGFloat = 38
+    private var suggestButtons: [UIButton] = []
+    private var suggestWords: [String] = []
+    private var pendingSpace = false
+    private var cursorMode = false
+    private var cursorStartX: CGFloat = 0
+    private var cursorMoved = 0
+    private var shared: UserDefaults { UserDefaults(suiteName: "group.com.khawar.fastkeyboard") ?? .standard }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -85,11 +93,14 @@ class KeyboardViewController: UIInputViewController {
         lab.shadowOffset = CGSize(width: 0, height: 1)
         view.addSubview(lab)
         arLabel = lab
-        autoSend = UserDefaults.standard.object(forKey: "auto_send_enabled") == nil
-            ? true : UserDefaults.standard.bool(forKey: "auto_send_enabled")
-        unlocked = UserDefaults.standard.bool(forKey: "ar_unlocked_v2")
-        if let d = UserDefaults.standard.data(forKey: "shortcut_dict"),
+        autoSend = shared.object(forKey: "auto_send_enabled") == nil
+            ? (UserDefaults.standard.object(forKey: "auto_send_enabled") == nil ? true : UserDefaults.standard.bool(forKey: "auto_send_enabled"))
+            : shared.bool(forKey: "auto_send_enabled")
+        unlocked = shared.bool(forKey: "ar_unlocked_v2") || UserDefaults.standard.bool(forKey: "ar_unlocked_v2")
+        if let d = shared.data(forKey: "shortcut_dict"),
            let arr = try? JSONDecoder().decode([[String]].self, from: d) { dictEntries = arr }
+        else if let d = UserDefaults.standard.data(forKey: "shortcut_dict"),
+           let arr = try? JSONDecoder().decode([[String]].self, from: d) { dictEntries = arr; saveDict() }
         let savedLimit = UserDefaults.standard.integer(forKey: "alphabet_limit")
         alphabetLimit = savedLimit == 0 ? 1 : min(20, max(1, savedLimit))
         rebuild()
@@ -97,9 +108,13 @@ class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        if let d = shared.data(forKey: "shortcut_dict"),
+           let arr = try? JSONDecoder().decode([[String]].self, from: d) { dictEntries = arr }
+        checkAutoCap()
+        if unlocked { rebuild() }
         if !heightSet {
             heightSet = true
-            let hc = view.heightAnchor.constraint(equalToConstant: 385)
+            let hc = view.heightAnchor.constraint(equalToConstant: 445)
             hc.priority = UILayoutPriority(750)
             hc.isActive = true
         }
@@ -119,6 +134,8 @@ class KeyboardViewController: UIInputViewController {
         lockMsg?.removeFromSuperview(); lockMsg = nil
         panelView?.removeFromSuperview(); panelView = nil
         panelButtons = []; panelActions = []; emojiScroll = nil
+        for b in suggestButtons { b.removeFromSuperview() }
+        suggestButtons = []; suggestWords = []
         if !unlocked { buildLock(); return }
 
         // Header: globe + alphabet limit selector + Auto-Send toggle
@@ -212,11 +229,16 @@ class KeyboardViewController: UIInputViewController {
             // Ungli lagte hi drop — touch-up ka wait nahi, zero delay.
             b.addTarget(self, action: #selector(keyDown(_:)), for: .touchDown)
             b.addTarget(self, action: #selector(keyUp(_:)), for: [.touchUpInside, .touchUpOutside, .touchCancel])
+            if key.action == "SPACE" {
+                let lp = UILongPressGestureRecognizer(target: self, action: #selector(spaceLong(_:)))
+                lp.minimumPressDuration = 2.0
+                b.addGestureRecognizer(lp)
+            }
             view.addSubview(b)
             buttons.append(b)
         }
         if mode == 3 { buildEmojiPanel() }
-        if mode == 4 { buildSettingsPanel() }
+        buildSuggestions()
         layoutKeys()
     }
 
@@ -277,8 +299,52 @@ class KeyboardViewController: UIInputViewController {
 
     private func saveDict() {
         if let d = try? JSONEncoder().encode(dictEntries) {
+            shared.set(d, forKey: "shortcut_dict")
             UserDefaults.standard.set(d, forKey: "shortcut_dict")
         }
+    }
+    private func checkAutoCap() {
+        let before = textDocumentProxy.documentContextBeforeInput ?? ""
+        if before.isEmpty || before.hasSuffix(" ") || before.hasSuffix("\n") {
+            if !capsLock && !shiftOnce { autoCapNext = true }
+        }
+    }
+    private func buildSuggestions() {
+        let common = ["Pakistan","Assalamualaikum","Shukriya","Inshallah","Mashallah","Alhamdulillah","Bhai","Yaar","Theek","Acha","Kya","Hai","Nahi","Haan","Please","Thanks","Welcome","Good","Love","King"]
+        var out: [String] = []
+        let buf = typedBuffer.lowercased()
+        for e in dictEntries {
+            if buf.isEmpty || e[1].lowercased().hasPrefix(buf) || e[0].lowercased().hasPrefix(buf) {
+                if !out.contains(e[1]) { out.append(e[1]) }
+            }
+        }
+        for w in common {
+            if buf.isEmpty || w.lowercased().hasPrefix(buf) {
+                if !out.contains(w) { out.append(w) }
+            }
+        }
+        suggestWords = Array(out.prefix(3))
+        for (i, w) in suggestWords.enumerated() {
+            let b = UIButton(type: .custom)
+            b.setTitle(w, for: .normal); b.setTitleColor(UIColor.white, for: .normal)
+            b.titleLabel?.font = UIFont.boldSystemFont(ofSize: 17)
+            b.titleLabel?.adjustsFontSizeToFitWidth = true; b.titleLabel?.minimumScaleFactor = 0.6
+            b.backgroundColor = UIColor(red: 0.16, green: 0.16, blue: 0.18, alpha: 0.92)
+            b.layer.cornerRadius = 9; b.tag = i
+            b.addTarget(self, action: #selector(suggestDown(_:)), for: .touchDown)
+            view.addSubview(b); suggestButtons.append(b)
+        }
+    }
+    @objc private func suggestDown(_ sender: UIButton) {
+        guard sender.tag >= 0, sender.tag < suggestWords.count else { return }
+        let w = suggestWords[sender.tag]
+        for _ in 0..<typedBuffer.count { textDocumentProxy.deleteBackward() }
+        textDocumentProxy.insertText(w)
+        typedBuffer = ""; alphabetCount = 0; shiftOnce = false; autoCapNext = true
+        if autoSend {
+            DispatchQueue.main.async { [weak self] in self?.textDocumentProxy.insertText("\n") }
+        } else { textDocumentProxy.insertText(" ") }
+        rebuild()
     }
 
     private func buildSettingsPanel() {
@@ -442,7 +508,7 @@ class KeyboardViewController: UIInputViewController {
         updateDots()
         if enteredCode.count == 8 {
             if enteredCode == "@7630614" {
-                UserDefaults.standard.set(true, forKey: "ar_unlocked_v2")
+                shared.set(true, forKey: "ar_unlocked_v2"); UserDefaults.standard.set(true, forKey: "ar_unlocked_v2")
                 unlocked = true
                 enteredCode = ""
                 rebuild()
@@ -466,6 +532,12 @@ class KeyboardViewController: UIInputViewController {
         bgView?.frame = view.bounds
         if let dim = view.viewWithTag(9991) { dim.frame = view.bounds }
         arLabel?.frame = CGRect(x: w * 0.68, y: 0, width: w * 0.31, height: headerH)
+        if unlocked && !suggestButtons.isEmpty {
+            let sw = w / CGFloat(max(1, suggestButtons.count))
+            for (i, b) in suggestButtons.enumerated() {
+                b.frame = CGRect(x: CGFloat(i) * sw + 3, y: headerH + 2, width: sw - 6, height: suggestH - 4)
+            }
+        }
         if !unlocked {
             lockTitle?.frame = CGRect(x: 0, y: headerH, width: w, height: 30)
             lockDots?.frame = CGRect(x: 0, y: headerH + 30, width: w, height: 36)
@@ -497,7 +569,7 @@ class KeyboardViewController: UIInputViewController {
         let gap: CGFloat = 3
         let cols = mode == 0 ? totalCols : 5
         let cellW = max(10, (w - gap * (cols + 1)) / cols)
-        let rowsH = h - headerH
+        let rowsH = h - headerH - suggestH
         let cellH = max(10, (rowsH - gap * 5) / 4)
         for (i, key) in keys.enumerated() {
             guard i < buttons.count else { break }
@@ -509,7 +581,7 @@ class KeyboardViewController: UIInputViewController {
             } else if mode == 0 {
                 buttons[i].frame = CGRect(
                     x: gap + key.col * (cellW + gap),
-                    y: headerH + gap + key.row * (cellH + gap),
+                    y: headerH + suggestH + gap + key.row * (cellH + gap),
                     width: key.colSpan * cellW + (key.colSpan - 1) * gap,
                     height: key.rowSpan * cellH + (key.rowSpan - 1) * gap)
             } else {
@@ -521,7 +593,7 @@ class KeyboardViewController: UIInputViewController {
                 for j in 0..<c { x += weights[j] * unit + gap }
                 buttons[i].frame = CGRect(
                     x: x,
-                    y: headerH + gap + key.row * (cellH + gap),
+                    y: headerH + suggestH + gap + key.row * (cellH + gap),
                     width: weights[c] * unit,
                     height: key.rowSpan * cellH + (key.rowSpan - 1) * gap)
             }
@@ -530,7 +602,7 @@ class KeyboardViewController: UIInputViewController {
 
     private func layoutPanel(w: CGFloat, h: CGFloat) {
         guard let panel = panelView else { return }
-        panel.frame = CGRect(x: 0, y: headerH, width: w, height: h - headerH)
+        panel.frame = CGRect(x: 0, y: headerH + suggestH, width: w, height: h - headerH - suggestH)
         let pw = panel.bounds.width; let ph = panel.bounds.height
         guard pw > 0, ph > 0 else { return }
         if mode == 3 {
@@ -608,6 +680,31 @@ class KeyboardViewController: UIInputViewController {
 
     @objc private func keyUp(_ sender: UIButton) {
         hidePreview()
+        if pendingSpace && !cursorMode {
+            pendingSpace = false
+            textDocumentProxy.insertText(" ")
+            alphabetCount = 0; typedBuffer = ""; autoCapNext = true
+            rebuild()
+        }
+    }
+    @objc private func spaceLong(_ g: UILongPressGestureRecognizer) {
+        let loc = g.location(in: view)
+        switch g.state {
+        case .began:
+            pendingSpace = false; cursorMode = true
+            cursorStartX = loc.x; cursorMoved = 0
+            hidePreview()
+        case .changed:
+            guard cursorMode else { return }
+            let steps = Int((loc.x - cursorStartX) / 14)
+            let diff = steps - cursorMoved
+            if diff != 0 {
+                textDocumentProxy.adjustTextPosition(byCharacterOffset: diff)
+                cursorMoved = steps
+            }
+        default:
+            cursorMode = false; pendingSpace = false
+        }
     }
 
     private func showPreview(for sender: UIButton, title: String) {
@@ -657,12 +754,14 @@ class KeyboardViewController: UIInputViewController {
             textDocumentProxy.deleteBackward()
             if alphabetCount > 0 { alphabetCount -= 1 }
             if !typedBuffer.isEmpty { typedBuffer.removeLast() }
+            if typedBuffer.isEmpty { autoCapNext = true }
+            checkAutoCap()
+            rebuild()
         case "RET":
             textDocumentProxy.insertText("\n")
             alphabetCount = 0; typedBuffer = ""; autoCapNext = true
         case "SPACE":
-            textDocumentProxy.insertText(" ")
-            alphabetCount = 0; typedBuffer = ""; autoCapNext = true
+            pendingSpace = true; cursorMode = false
         case "LIMIT_MINUS":
             alphabetLimit = max(1, alphabetLimit - 1)
             alphabetCount = 0
@@ -694,13 +793,15 @@ class KeyboardViewController: UIInputViewController {
         case "EMOJI":
             mode = 3; rebuild()
         case "SETTINGS":
-            settingsMsg = ""; mode = 4; rebuild()
+            if let url = URL(string: "fastkeyboard://dictionary") {
+                extensionContext?.open(url, completionHandler: nil)
+            }
         case "GLOBE":
             advanceToNextInputMode()
         case "TOGGLE":
             autoSend.toggle()
             alphabetCount = 0
-            UserDefaults.standard.set(autoSend, forKey: "auto_send_enabled")
+            shared.set(autoSend, forKey: "auto_send_enabled"); UserDefaults.standard.set(autoSend, forKey: "auto_send_enabled")
             rebuild()
         default:
             insert(action)
@@ -732,8 +833,8 @@ class KeyboardViewController: UIInputViewController {
             // pehla capital, baqi small; caps lock mein capital rehta hai
             if !capsLock && (shiftOnce || autoCapNext) {
                 shiftOnce = false; autoCapNext = false
-                rebuild()
             }
+            rebuild()
             // agar ye kisi shortcut ki shuruaat hai to drop roko, pura shortcut banne do
             let lower = typedBuffer.lowercased()
             if dictEntries.contains(where: { $0[0].lowercased().hasPrefix(lower) && $0[0].count > lower.count }) {
