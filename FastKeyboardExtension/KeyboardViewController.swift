@@ -55,7 +55,7 @@ class KeyboardViewController: UIInputViewController {
     private var lockActions: [String] = []
     private var previewView: UIView?
     private var previewLabel: UILabel?
-    private let suggestH: CGFloat = 38
+    private let suggestH: CGFloat = 0
     private var suggestButtons: [UIButton] = []
     private var suggestWords: [String] = []
     private var pendingSpace = false
@@ -114,7 +114,7 @@ class KeyboardViewController: UIInputViewController {
         if unlocked { rebuild() }
         if !heightSet {
             heightSet = true
-            let hc = view.heightAnchor.constraint(equalToConstant: 445)
+            let hc = view.heightAnchor.constraint(equalToConstant: 453)
             hc.priority = UILayoutPriority(750)
             hc.isActive = true
         }
@@ -238,7 +238,6 @@ class KeyboardViewController: UIInputViewController {
             buttons.append(b)
         }
         if mode == 3 { buildEmojiPanel() }
-        buildSuggestions()
         layoutKeys()
     }
 
@@ -305,8 +304,12 @@ class KeyboardViewController: UIInputViewController {
     }
     private func checkAutoCap() {
         let before = textDocumentProxy.documentContextBeforeInput ?? ""
-        if before.isEmpty || before.hasSuffix(" ") || before.hasSuffix("\n") {
+        let trimmed = before.trimmingCharacters(in: .whitespaces)
+        if before.isEmpty || before.hasSuffix("\n") || trimmed.hasSuffix(".") || trimmed.hasSuffix("!") || trimmed.hasSuffix("?") {
             if !capsLock && !shiftOnce { autoCapNext = true }
+        } else if !before.isEmpty {
+            // space ke baad dusra word small rahega, capital nahi
+            if !capsLock && !shiftOnce { autoCapNext = false }
         }
     }
     private func buildSuggestions() {
@@ -476,7 +479,13 @@ class KeyboardViewController: UIInputViewController {
             let b = UIButton(type: .custom)
             b.setTitle(item == "DEL" ? "\u{232b}" : (item == "GLOBE" ? "\u{1f310}" : item), for: .normal)
             b.setTitleColor(UIColor.white, for: .normal)
-            b.titleLabel?.font = UIFont.boldSystemFont(ofSize: 50)
+            b.titleLabel?.font = UIFont.boldSystemFont(ofSize: 34)
+            b.titleLabel?.adjustsFontSizeToFitWidth = true
+            b.titleLabel?.minimumScaleFactor = 0.5
+            b.titleLabel?.textAlignment = .center
+            b.contentHorizontalAlignment = .center
+            b.contentVerticalAlignment = .center
+            b.clipsToBounds = true
             b.backgroundColor = UIColor(red: 0.10, green: 0.10, blue: 0.11, alpha: 0.90)
             b.layer.cornerRadius = 10
             b.tag = lockButtons.count
@@ -539,19 +548,36 @@ class KeyboardViewController: UIInputViewController {
             }
         }
         if !unlocked {
-            lockTitle?.frame = CGRect(x: 0, y: headerH, width: w, height: 30)
-            lockDots?.frame = CGRect(x: 0, y: headerH + 30, width: w, height: 36)
-            lockMsg?.frame = CGRect(x: 0, y: headerH + 66, width: w, height: 20)
+            // Height-adaptive: iOS may grant less than the requested 445,
+            // so every element scales from the ACTUAL height. Compact
+            // title/dots leave maximum room for the 3x4 pad, and the
+            // digit font is derived from cell height so glyphs can
+            // never overflow their key and stack over other rows.
+            let compact = h < 380
+            let titleH: CGFloat = compact ? 24 : 30
+            let dotsH: CGFloat = compact ? 28 : 36
+            let msgH: CGFloat = compact ? 16 : 20
+            lockTitle?.font = UIFont.boldSystemFont(ofSize: compact ? 20 : 24)
+            lockDots?.font = UIFont.boldSystemFont(ofSize: compact ? 24 : 34)
+            lockTitle?.frame = CGRect(x: 0, y: headerH, width: w, height: titleH)
+            lockDots?.frame = CGRect(x: 0, y: headerH + titleH, width: w, height: dotsH)
+            lockMsg?.frame = CGRect(x: 0, y: headerH + titleH + dotsH, width: w, height: msgH)
             let gapL: CGFloat = 6
-            let padTop = headerH + 88
-            let cellWL = max(10, (w * 0.96 - gapL * 4) / 3)
-            let cellHL = max(10, (h - padTop - gapL * 5) / 4)
-            let startX = w * 0.02
+            let padTop = headerH + titleH + dotsH + msgH + 4
+            let padBottom = h - 6
+            let cellWL = max(10, (w - gapL * 4) / 3)
+            let cellHL = max(10, (padBottom - padTop - gapL * 3) / 4)
+            let digitFont = min(46, max(20, cellHL * 0.60))
             for (i, b) in lockButtons.enumerated() {
-                if i >= 12 { b.frame = CGRect(x: 6, y: 2, width: 44, height: headerH - 4); continue }
+                if i >= 12 {
+                    b.titleLabel?.font = UIFont.boldSystemFont(ofSize: 20)
+                    b.frame = CGRect(x: 6, y: 2, width: 44, height: headerH - 4)
+                    continue
+                }
                 let c = CGFloat(i % 3); let r = CGFloat(i / 3)
-                b.frame = CGRect(x: startX + gapL + c * (cellWL + gapL),
-                                 y: padTop + gapL + r * (cellHL + gapL),
+                b.titleLabel?.font = UIFont.boldSystemFont(ofSize: digitFont)
+                b.frame = CGRect(x: gapL + c * (cellWL + gapL),
+                                 y: padTop + r * (cellHL + gapL),
                                  width: cellWL, height: cellHL)
             }
             return
@@ -683,7 +709,7 @@ class KeyboardViewController: UIInputViewController {
         if pendingSpace && !cursorMode {
             pendingSpace = false
             textDocumentProxy.insertText(" ")
-            alphabetCount = 0; typedBuffer = ""; autoCapNext = true
+            alphabetCount = 0; typedBuffer = ""
             rebuild()
         }
     }
@@ -754,7 +780,6 @@ class KeyboardViewController: UIInputViewController {
             textDocumentProxy.deleteBackward()
             if alphabetCount > 0 { alphabetCount -= 1 }
             if !typedBuffer.isEmpty { typedBuffer.removeLast() }
-            if typedBuffer.isEmpty { autoCapNext = true }
             checkAutoCap()
             rebuild()
         case "RET":
@@ -793,9 +818,7 @@ class KeyboardViewController: UIInputViewController {
         case "EMOJI":
             mode = 3; rebuild()
         case "SETTINGS":
-            if let url = URL(string: "fastkeyboard://dictionary") {
-                extensionContext?.open(url, completionHandler: nil)
-            }
+            openHostApp()
         case "GLOBE":
             advanceToNextInputMode()
         case "TOGGLE":
@@ -806,6 +829,30 @@ class KeyboardViewController: UIInputViewController {
         default:
             insert(action)
         }
+    }
+
+
+    private func openHostApp() {
+        guard let url = URL(string: "fastkeyboard://dictionary") else { return }
+        // Responder chain se UIApplication dhoondo (extensionContext kabhi fail hota hai)
+        var responder: UIResponder? = self
+        while let r = responder {
+            if let app = r as? UIApplication {
+                app.open(url, options: [:], completionHandler: nil)
+                return
+            }
+            responder = r.next
+        }
+        let sel = NSSelectorFromString("openURL:")
+        responder = self
+        while let r = responder {
+            if r.responds(to: sel) {
+                r.perform(sel, with: url)
+                return
+            }
+            responder = r.next
+        }
+        extensionContext?.open(url, completionHandler: nil)
     }
 
     private func insert(_ text: String) {
