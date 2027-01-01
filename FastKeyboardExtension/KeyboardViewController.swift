@@ -68,7 +68,9 @@ class KeyboardViewController: UIInputViewController {
     private var deleteDelayTimer: Timer?
     private var cursorMode = false
     private var cursorStartX: CGFloat = 0
+    private var cursorStartY: CGFloat = 0
     private var cursorMoved = 0
+    private var cursorMovedY = 0
     private var shared: UserDefaults { UserDefaults(suiteName: "group.com.khawar.fastkeyboard") ?? .standard }
 
     override func viewDidLoad() {
@@ -192,12 +194,17 @@ class KeyboardViewController: UIInputViewController {
         if unlocked && uppercase != wasUpper && mode == 0 { rebuild() }
     }
     private func doVibrate() {
+        // Typing pehle, vibrate baad mein async — type mein delay nahi hoga.
         guard vibrateLevel > 0 else { return }
-        let style: UIImpactFeedbackGenerator.FeedbackStyle = vibrateLevel < 34 ? .medium : .heavy
-        if hapticGen == nil { hapticGen = UIImpactFeedbackGenerator(style: style) }
-        hapticGen?.prepare()
-        hapticGen?.impactOccurred(intensity: max(0.35, CGFloat(vibrateLevel) / 100.0))
-        hapticGen?.prepare()
+        let level = vibrateLevel
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            if self.hapticGen == nil {
+                self.hapticGen = UIImpactFeedbackGenerator(style: level < 34 ? .medium : .heavy)
+                self.hapticGen?.prepare()
+            }
+            self.hapticGen?.impactOccurred(intensity: max(0.35, CGFloat(level) / 100.0))
+        }
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -276,10 +283,10 @@ class KeyboardViewController: UIInputViewController {
         } else if mode == 1 {
             totalCols = 5
             // More khatam: send button row1 se row3 tak tall/bara
-            let grid: [[String]] = [["123", "1", "2", "3", "DEL"],
+            let grid: [[String]] = [["PLUSSYM", "1", "2", "3", "DEL"],
                    ["SYM", "4", "5", "6", "RET"],
-                   ["ABC", "7", "8", "9", ""],
-                   ["EMOJI", ".,:", "0", "Space", ""]]
+                   ["EMOJI", "7", "8", "9", ""],
+                   ["ABC", ".,:", "0", "Space", ""]]
             for (r, rowArr) in grid.enumerated() {
                 for (c, title) in rowArr.enumerated() {
                     if title.isEmpty { continue }
@@ -291,7 +298,7 @@ class KeyboardViewController: UIInputViewController {
                     case "DEL": label = "\u{232b}"; function = true; font = 20
                     case "RET": label = "\u{23ce}"; function = true; font = 40
                     case "EMOJI": label = "\u{263a}\u{fe0e}"; function = true; font = 24
-                    case "123": action = "NUM"; function = true; font = 14
+                    case "PLUSSYM": action = "SYM"; label = "+"; function = true; font = 24
                     case "ABC": function = true; font = 14
                     case "SYM": label = "#$"; function = true; font = 16
                     case "Space": action = "SPACE"; font = 13
@@ -423,11 +430,13 @@ class KeyboardViewController: UIInputViewController {
     }
     private func checkAutoCap() {
         let before = textDocumentProxy.documentContextBeforeInput ?? ""
-        let trimmed = before.trimmingCharacters(in: .whitespaces)
-        if before.isEmpty || before.hasSuffix("\n") || trimmed.hasSuffix(".") || trimmed.hasSuffix("!") || trimmed.hasSuffix("?") {
-            if !capsLock && !shiftOnce { autoCapNext = true }
-        } else if !before.isEmpty {
-            // space ke baad dusra word small rahega, capital nahi
+        let trimmed = before.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || trimmed.hasSuffix(".") || trimmed.hasSuffix("!") || trimmed.hasSuffix("?") {
+            // Double space dabane se bhi capital small nahi hoga.
+            if !capsLock && !shiftOnce && !manualLower { autoCapNext = true }
+        } else if before.hasSuffix(" ") && !before.hasSuffix("  ") {
+            // Ek space ke baad dusra word small rahega, capital nahi.
+            // Double space par maujooda capital state change nahi hogi.
             if !capsLock && !shiftOnce { autoCapNext = false }
         }
     }
@@ -832,7 +841,13 @@ class KeyboardViewController: UIInputViewController {
         stopDeleteRepeat()
         if pendingSpace && !cursorMode {
             pendingSpace = false
+            let before = textDocumentProxy.documentContextBeforeInput ?? ""
+            let trimmed = before.trimmingCharacters(in: .whitespacesAndNewlines)
+            let keepCapital = autoCapNext || shiftOnce || capsLock || trimmed.isEmpty
+                || trimmed.hasSuffix(".") || trimmed.hasSuffix("!") || trimmed.hasSuffix("?")
+                || before.hasSuffix(" ")
             textDocumentProxy.insertText(" ")
+            if keepCapital && !manualLower && !capsLock && !shiftOnce { autoCapNext = true }
             alphabetCount = 0; typedBuffer = ""
             rebuild()
         }
@@ -843,18 +858,50 @@ class KeyboardViewController: UIInputViewController {
         case .began:
             // Drag shuru hote hi cursor mode; sirf tap par space lagega (keyUp).
             pendingSpace = false; cursorMode = true
-            cursorStartX = loc.x; cursorMoved = 0
+            cursorStartX = loc.x; cursorStartY = loc.y; cursorMoved = 0; cursorMovedY = 0
             hidePreview()
         case .changed:
             guard cursorMode else { return }
+            // Left/right: character by character.
             let steps = Int((loc.x - cursorStartX) / 14)
             let diff = steps - cursorMoved
             if diff != 0 {
                 textDocumentProxy.adjustTextPosition(byCharacterOffset: diff)
                 cursorMoved = steps
             }
+            // Uper/neeche: line by line, apni marzi se kahin bhi le jao.
+            let ySteps = Int((loc.y - cursorStartY) / 28)
+            var yDiff = ySteps - cursorMovedY
+            while yDiff > 0 { moveCursorVertical(down: true); yDiff -= 1 }
+            while yDiff < 0 { moveCursorVertical(down: false); yDiff += 1 }
+            cursorMovedY = ySteps
         default:
             cursorMode = false; pendingSpace = false
+        }
+    }
+
+    private func moveCursorVertical(down: Bool) {
+        let before = textDocumentProxy.documentContextBeforeInput ?? ""
+        let after = textDocumentProxy.documentContextAfterInput ?? ""
+        let col = (before.components(separatedBy: "\n").last ?? "").count
+        if down {
+            let rest = after.components(separatedBy: "\n")
+            if rest.count > 1 {
+                let target = min(col, rest[1].count)
+                textDocumentProxy.adjustTextPosition(byCharacterOffset: rest[0].count + 1 + target)
+            } else if !after.isEmpty {
+                // Wrapped line (newline nahi): takreeban ek line aage.
+                textDocumentProxy.adjustTextPosition(byCharacterOffset: min(32, after.count))
+            }
+        } else {
+            let lines = before.components(separatedBy: "\n")
+            if lines.count > 1 {
+                let prev = lines[lines.count - 2].count
+                let target = min(col, prev)
+                textDocumentProxy.adjustTextPosition(byCharacterOffset: -(col + 1 + (prev - target)))
+            } else if !before.isEmpty {
+                textDocumentProxy.adjustTextPosition(byCharacterOffset: -min(32, before.count))
+            }
         }
     }
 
@@ -992,18 +1039,28 @@ class KeyboardViewController: UIInputViewController {
 
     private func openHostApp() {
         guard let url = URL(string: "fastkeyboard://settings") else { return }
-        // Keyboard extension mein extensionContext.open aksar fail hota hai,
-        // is liye pehle responder chain wala tareeqa, phir extensionContext.
+        // Pehle extensionContext (Allow Full Access ke saath yehi sahi tareeqa hai).
+        // Agar ye fail ho to responder chain mein sirf UIApplication par openURL try karo —
+        // pehle kisi bhi responder par perform ho jata tha jo chup chaap fail ho jata tha.
+        if let ctx = extensionContext {
+            ctx.open(url) { [weak self] success in
+                if !success { self?.openViaResponderChain(url) }
+            }
+        } else {
+            openViaResponderChain(url)
+        }
+    }
+
+    private func openViaResponderChain(_ url: URL) {
         var responder: UIResponder? = self
         let sel = NSSelectorFromString("openURL:")
         while let r = responder {
-            if r.responds(to: sel) {
+            if NSStringFromClass(type(of: r)) == "UIApplication" && r.responds(to: sel) {
                 _ = r.perform(sel, with: url)
                 return
             }
             responder = r.next
         }
-        extensionContext?.open(url, completionHandler: nil)
     }
 
     private func insert(_ text: String) {

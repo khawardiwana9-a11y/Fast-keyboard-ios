@@ -53,6 +53,94 @@ func compressedJPEG(_ img: UIImage) -> Data? {
     return small.jpegData(compressionQuality: 0.45)
 }
 
+// Picture ko apni marzi se uper/neeche/left/right kar ke select karo.
+// Drag se position, pinch ya +/- se zoom, arrow buttons se bhi adjust hota hai.
+struct CropView: View {
+    var image: UIImage
+    var onSave: (Data) -> Void
+    var onCancel: () -> Void
+    @State private var offsetX: CGFloat = 0
+    @State private var offsetY: CGFloat = 0
+    @State private var scale: CGFloat = 1
+    @State private var dragStartX: CGFloat = 0
+    @State private var dragStartY: CGFloat = 0
+    @State private var pinchStart: CGFloat = 1
+
+    private let pw: CGFloat = 320
+    private let ph: CGFloat = 440
+    private var baseScale: CGFloat { max(pw / max(image.size.width, 1), ph / max(image.size.height, 1)) }
+    private var dispW: CGFloat { image.size.width * baseScale * scale }
+    private var dispH: CGFloat { image.size.height * baseScale * scale }
+    private func clampOffset() {
+        let mx = max(0, (dispW - pw) / 2)
+        let my = max(0, (dispH - ph) / 2)
+        offsetX = min(mx, max(-mx, offsetX))
+        offsetY = min(my, max(-my, offsetY))
+    }
+    private func render() -> Data? {
+        let rw: CGFloat = 520
+        let rh: CGFloat = 715
+        let ratio = rw / pw
+        let r = UIGraphicsImageRenderer(size: CGSize(width: rw, height: rh))
+        let img = r.image { _ in
+            UIColor.black.setFill()
+            UIRectFill(CGRect(x: 0, y: 0, width: rw, height: rh))
+            let w = dispW * ratio
+            let h = dispH * ratio
+            let x = (rw - w) / 2 + offsetX * ratio
+            let y = (rh - h) / 2 + offsetY * ratio
+            image.draw(in: CGRect(x: x, y: y, width: w, height: h))
+        }
+        return img.jpegData(compressionQuality: 0.6)
+    }
+    var body: some View {
+        VStack(spacing: 14) {
+            Text("Picture adjust karo").font(.title2).bold()
+            Text("Drag karke uper neeche left right karo, pinch se bara/chota")
+                .font(.footnote).foregroundColor(.secondary).multilineTextAlignment(.center)
+            ZStack {
+                Color.black
+                Image(uiImage: image)
+                    .resizable()
+                    .frame(width: dispW, height: dispH)
+                    .offset(x: offsetX, y: offsetY)
+            }
+            .frame(width: pw, height: ph)
+            .clipped()
+            .cornerRadius(12)
+            .gesture(DragGesture()
+                .onChanged { v in
+                    offsetX = dragStartX + v.translation.width
+                    offsetY = dragStartY + v.translation.height
+                    clampOffset()
+                }
+                .onEnded { _ in dragStartX = offsetX; dragStartY = offsetY })
+            .simultaneousGesture(MagnificationGesture()
+                .onChanged { v in
+                    scale = min(3, max(1, pinchStart * v))
+                    clampOffset()
+                }
+                .onEnded { _ in pinchStart = scale; dragStartX = offsetX; dragStartY = offsetY })
+            HStack(spacing: 18) {
+                Button("⬅️") { offsetX -= 20; clampOffset(); dragStartX = offsetX }
+                Button("⬆️") { offsetY -= 20; clampOffset(); dragStartY = offsetY }
+                Button("⬇️") { offsetY += 20; clampOffset(); dragStartY = offsetY }
+                Button("➡️") { offsetX += 20; clampOffset(); dragStartX = offsetX }
+                Button("➖") { scale = max(1, scale - 0.15); pinchStart = scale; clampOffset(); dragStartX = offsetX; dragStartY = offsetY }
+                Button("➕") { scale = min(3, scale + 0.15); pinchStart = scale; clampOffset(); dragStartX = offsetX; dragStartY = offsetY }
+            }.font(.system(size: 24))
+            HStack(spacing: 16) {
+                Button("Cancel") { onCancel() }
+                    .font(.system(size: 18, weight: .bold)).padding(.horizontal, 30).padding(.vertical, 12)
+                    .background(Color.gray).foregroundColor(.white).cornerRadius(12)
+                Button("Save karo") { if let d = render() { onSave(d) } }
+                    .font(.system(size: 18, weight: .bold)).padding(.horizontal, 30).padding(.vertical, 12)
+                    .background(Color.green).foregroundColor(.white).cornerRadius(12)
+            }
+        }.padding()
+    }
+}
+
 @main
 struct FastKeyboardApp: App {
     var body: some Scene { WindowGroup { ContentView() } }
@@ -63,6 +151,11 @@ struct DictionaryView: View {
     @State private var word = ""
     @State private var shortcut = ""
     @State private var msg = ""
+    @FocusState private var fieldFocused: Bool
+    func dismissKeyboard() {
+        fieldFocused = false
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
     func load() {
         if let d = sharedDefaults().data(forKey: "shortcut_dict"),
            let a = try? JSONDecoder().decode([[String]].self, from: d) { entries = a }
@@ -81,9 +174,11 @@ struct DictionaryView: View {
             Text("Dictionary").font(.largeTitle).bold()
             Text("Shortcut type karo, pura word auto drop ho jayega").foregroundColor(.secondary)
             TextField("Word (maslan Pakistan)", text: $word)
+                .focused($fieldFocused)
                 .autocapitalization(.words).disableAutocorrection(true)
                 .padding().background(Color.secondary.opacity(0.15)).cornerRadius(10)
             TextField("Shortcut (maslan Pp)", text: $shortcut)
+                .focused($fieldFocused)
                 .autocapitalization(.none).disableAutocorrection(true)
                 .padding().background(Color.secondary.opacity(0.15)).cornerRadius(10)
             Button("Add +") {
@@ -94,6 +189,7 @@ struct DictionaryView: View {
                     entries.removeAll { $0[0].lowercased() == sc.lowercased() }
                     entries.insert([sc, w], at: 0); save()
                     msg = "Add ho gaya: \(sc) -> \(w). Ab keyboard kholo, sync ho jayega."; word = ""; shortcut = ""
+                    dismissKeyboard()
                 }
             }.font(.system(size: 19, weight: .bold)).padding(.horizontal, 44).padding(.vertical, 12)
              .background(Color.green).foregroundColor(.white).cornerRadius(10)
@@ -111,6 +207,14 @@ struct DictionaryView: View {
                 .onDelete { idx in entries.remove(atOffsets: idx); save() }
             }
         }.padding().onAppear { load() }
+        // Likhne ki jagah ke ilawa kahin bhi click karo, keyboard band ho jayega.
+        .background(Color.clear.contentShape(Rectangle()).onTapGesture { dismissKeyboard() })
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { dismissKeyboard() }
+            }
+        }
     }
 }
 
@@ -124,6 +228,8 @@ struct ContentView: View {
     @State private var wrong: Bool = false
     @State private var showDict = false
     @State private var showPicker = false
+    @State private var pendingImage: UIImage? = nil
+    @State private var showCrop = false
     @State private var bgImage: UIImage? = {
         if let d = sharedDefaults().data(forKey: "bg_image_data") ?? UserDefaults.standard.data(forKey: "bg_image_data") {
             return UIImage(data: d)
@@ -154,7 +260,7 @@ struct ContentView: View {
             }.padding()
         VStack(spacing: 20) {
             Text("Fast Keyboard").font(.largeTitle).bold()
-            Text("Version 3.3").foregroundColor(.secondary)
+            Text("Version 3.4").foregroundColor(.secondary)
             if !unlocked {
                 Text("Keyboard lock hai. Code daalo phir unlock hoga.").multilineTextAlignment(.center)
                 SecureField("Code", text: $codeInput)
@@ -201,6 +307,14 @@ struct ContentView: View {
                         syncToKeyboard()
                     }.foregroundColor(.red)
                 }
+                if let current = bgImage {
+                    Button("↕️ Picture position adjust karo") {
+                        pendingImage = current
+                        showCrop = true
+                    }
+                    .font(.system(size: 16, weight: .bold)).padding(.horizontal, 24).padding(.vertical, 10)
+                    .background(Color.orange).foregroundColor(.white).cornerRadius(12)
+                }
                 Text("Picture lagane ke baad keyboard ek dafa kholo, background lag jayega.")
                     .font(.footnote).foregroundColor(.secondary).multilineTextAlignment(.center).frame(maxWidth: 340)
                 VStack {
@@ -233,13 +347,28 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showPicker) {
             ImagePicker { img in
-                if let data = compressedJPEG(img) {
+                pendingImage = img
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { showCrop = true }
+            }
+        }
+        .sheet(isPresented: $showCrop) {
+            if let img = pendingImage {
+                CropView(image: img, onSave: { data in
                     sharedDefaults().set(data, forKey: "bg_image_data")
                     UserDefaults.standard.set(data, forKey: "bg_image_data")
                     bgImage = UIImage(data: data)
                     syncToKeyboard()
-                }
+                    showCrop = false
+                    pendingImage = nil
+                }, onCancel: {
+                    showCrop = false
+                    pendingImage = nil
+                })
             }
+        }
+        .onOpenURL { _ in
+            // Gear button se app khula hai, setting page samne hai.
+            showDict = false
         }
         }
     }
