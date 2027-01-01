@@ -15,8 +15,8 @@ targets:
       path: FastKeyboard/Info.plist
       properties:
         CFBundleDisplayName: "Fast Keyboard"
-        CFBundleShortVersionString: "2.2"
-        CFBundleVersion: "22"
+        CFBundleShortVersionString: "2.3"
+        CFBundleVersion: "23"
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
@@ -55,8 +55,8 @@ targets:
       path: FastKeyboardExtension/Info.plist
       properties:
         CFBundleDisplayName: "Fast Keyboard"
-        CFBundleShortVersionString: "2.2"
-        CFBundleVersion: "22"
+        CFBundleShortVersionString: "2.3"
+        CFBundleVersion: "23"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.keyboard-service
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
