@@ -100,7 +100,7 @@ struct ContentView: View {
         } else {
         VStack(spacing: 20) {
             Text("Fast Keyboard").font(.largeTitle).bold()
-            Text("Version 2.9").foregroundColor(.secondary)
+            Text("Version 3.0").foregroundColor(.secondary)
             if !unlocked {
                 Text("Keyboard lock hai. Code daalo phir unlock hoga.").multilineTextAlignment(.center)
                 SecureField("Code", text: $codeInput)
@@ -132,15 +132,15 @@ struct ContentView: View {
                     .background(Color.blue).foregroundColor(.white).cornerRadius(12)
                 VStack {
                     Text("Vibrate: \(Int(vibrate))").bold()
-                    Slider(value: $vibrate, in: 1...100, step: 1) { editing in
+                    Slider(value: $vibrate, in: 0...100, step: 1) { editing in
                         if !editing {
                             sharedDefaults().set(Int(vibrate), forKey: "vibrate_level")
                             UserDefaults.standard.set(Int(vibrate), forKey: "vibrate_level")
                             syncToKeyboard()
-                            UIImpactFeedbackGenerator(style: .heavy).impactOccurred(intensity: CGFloat(vibrate / 100))
+                            if vibrate > 0 { UIImpactFeedbackGenerator(style: .heavy).impactOccurred(intensity: CGFloat(vibrate / 100)) }
                         }
                     }
-                    Text("1 = halki, 100 = tez. Keyboard kholne par sync hoga.").font(.footnote).foregroundColor(.secondary)
+                    Text("0 = band, 100 = tez. Keyboard kholne par sync hoga.").font(.footnote).foregroundColor(.secondary)
                 }.padding(.horizontal)
                 Text("Keyboard ON karne ke liye:\nSettings > General > Keyboard > Keyboards > Add New Keyboard > Fast Keyboard\nPhir Fast Keyboard par tap karke Allow Full Access ON karo.")
                     .multilineTextAlignment(.center).font(.footnote)

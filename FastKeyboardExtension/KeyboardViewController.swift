@@ -19,7 +19,10 @@ class KeyboardViewController: UIInputViewController {
         var fontSize: CGFloat = 31
     }
 
-    private var mode = 0            // 0 letters, 1 digits, 2 symbols, 3 emoji, 4 settings
+    private var mode = 0            // 0 letters, 1 digits, 2 symbols1, 3 emoji, 4 settings, 5 symbols2
+    private var symTapPending = false
+    private var punctCycle = 0
+    private var lastPunctTap: TimeInterval = 0
     private var uppercase: Bool { capsLock || shiftOnce || autoCapNext }
     private var capsLock = false
     private var shiftOnce = false
@@ -105,7 +108,7 @@ class KeyboardViewController: UIInputViewController {
         vibrateLevel = shared.object(forKey: "vibrate_level") == nil
             ? (UserDefaults.standard.object(forKey: "vibrate_level") == nil ? 50 : UserDefaults.standard.integer(forKey: "vibrate_level"))
             : shared.integer(forKey: "vibrate_level")
-        vibrateLevel = min(100, max(1, vibrateLevel))
+        vibrateLevel = min(100, max(0, vibrateLevel))
         importClipboardSync()
         let savedLimit = UserDefaults.standard.integer(forKey: "alphabet_limit")
         alphabetLimit = savedLimit == 0 ? 1 : min(20, max(1, savedLimit))
@@ -120,16 +123,17 @@ class KeyboardViewController: UIInputViewController {
             dictEntries = entries; saveDict()
         }
         if let vib = obj["vibrate"] as? Int {
-            vibrateLevel = min(100, max(1, vib))
+            vibrateLevel = min(100, max(0, vib))
             shared.set(vibrateLevel, forKey: "vibrate_level")
             UserDefaults.standard.set(vibrateLevel, forKey: "vibrate_level")
         }
     }
     private func doVibrate() {
+        guard vibrateLevel > 0 else { return }
         let style: UIImpactFeedbackGenerator.FeedbackStyle = vibrateLevel < 34 ? .light : (vibrateLevel < 67 ? .medium : .heavy)
         let gen = UIImpactFeedbackGenerator(style: style)
         gen.prepare()
-        gen.impactOccurred(intensity: CGFloat(max(1, vibrateLevel)) / 100.0)
+        gen.impactOccurred(intensity: CGFloat(vibrateLevel) / 100.0)
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -141,7 +145,7 @@ class KeyboardViewController: UIInputViewController {
         if unlocked { rebuild() }
         if !heightSet {
             heightSet = true
-            let hc = view.heightAnchor.constraint(equalToConstant: 482)
+            let hc = view.heightAnchor.constraint(equalToConstant: 545)
             hc.priority = UILayoutPriority(750)
             hc.isActive = true
         }
@@ -175,7 +179,7 @@ class KeyboardViewController: UIInputViewController {
 
         if mode == 3 || mode == 4 {
             // header keys only; panel built after header buttons
-        } else if mode == 0 {
+        } else if mode != 1 {
             totalCols = 10
             let rows = ["QWERTYUIOP", "ASDFGHJKL"]
             for (r, rowStr) in rows.enumerated() {
@@ -196,20 +200,16 @@ class KeyboardViewController: UIInputViewController {
             }
             keys.append(Key(title: "\u{232b}", action: "DEL", col: 8.85, row: 2, colSpan: 1.15, function: true, fontSize: 20))
             keys.append(Key(title: "123", action: "NUM", col: 0, row: 3, colSpan: 1.1, function: true, fontSize: 15))
-            keys.append(Key(title: "\u{1f600}", action: "EMOJI", col: 1.2, row: 3, colSpan: 0.9, function: true, fontSize: 17))
+            keys.append(Key(title: "\u{263a}\u{fe0e}", action: "EMOJI", col: 1.2, row: 3, colSpan: 0.9, function: true, fontSize: 24))
             keys.append(Key(title: "space", action: "SPACE", col: 2.2, row: 3, colSpan: 5.2, fontSize: 15))
             keys.append(Key(title: "\u{23ce}", action: "RET", col: 7.6, row: 3, colSpan: 2.4, function: true, fontSize: 32))
-        } else {
+        } else if mode == 1 {
             totalCols = 5
-            let grid: [[String]] = mode == 1
-                ? [["123", "1", "2", "3", "DEL"],
-                   ["#@$", "4", "5", "6", "More"],
-                   ["ABC", "7", "8", "9", "RET"],
+            // More khatam: send button row1 se row3 tak tall/bara
+            let grid: [[String]] = [["123", "1", "2", "3", "DEL"],
+                   ["#@$", "4", "5", "6", "RET"],
+                   ["ABC", "7", "8", "9", ""],
                    ["EMOJI", ".,:", "0", "Space", ""]]
-                : [["123", "!", "@", "#", "DEL"],
-                   ["#@$", "$", "%", "^", "123"],
-                   ["ABC", "&", "*", "(", "RET"],
-                   ["EMOJI", ".,:", ")", "Space", ""]]
             for (r, rowArr) in grid.enumerated() {
                 for (c, title) in rowArr.enumerated() {
                     if title.isEmpty { continue }
@@ -219,23 +219,45 @@ class KeyboardViewController: UIInputViewController {
                     var font: CGFloat = 38
                     switch title {
                     case "DEL": label = "\u{232b}"; function = true; font = 20
-                    case "RET": label = "\u{23ce}"; function = true; font = 34
-                    case "EMOJI": label = "\u{1f600}"; function = true; font = 16
+                    case "RET": label = "\u{23ce}"; function = true; font = 40
+                    case "EMOJI": label = "\u{263a}\u{fe0e}"; function = true; font = 24
                     case "123": action = "NUM"; function = true; font = 14
                     case "ABC": function = true; font = 14
-                    case "#@$", "More": action = "SYM"; function = true; font = 13
+                    case "#@$": action = "SYM"; function = true; font = 13
                     case "Space": action = "SPACE"; font = 13
-                    case ".,:": action = "."; font = 22
+                    case ".,:": action = "PUNCT"; font = 22
                     default: break
                     }
                     var key = Key(title: label, action: action, col: CGFloat(c), row: CGFloat(r),
                                   function: function, fontSize: font)
-                    if title == "RET" { key.rowSpan = 2 }   // tall return
+                    if title == "RET" { key.rowSpan = 3 }
                     keys.append(key)
                 }
             }
+        } else {
+            // Special pages iPhone jaisay, 10 columns
+            totalCols = 10
+            let rows: [[String]] = mode == 2
+                ? [["1","2","3","4","5","6","7","8","9","0"],
+                   ["-","/",":",";","(",")","$","&","@","\""]]
+                : [["[","]","{","}","#","%","^","*","+","="],
+                   ["_","\\","|","~","<",">","\u{20ac}","\u{00a3}","\u{00a5}","\u{2022}"]]
+            for (r, rowArr) in rows.enumerated() {
+                for (c, title) in rowArr.enumerated() {
+                    keys.append(Key(title: title, action: title, col: CGFloat(c), row: CGFloat(r), fontSize: 26))
+                }
+            }
+            let toggle = mode == 2 ? "#+=" : "123"
+            keys.append(Key(title: toggle, action: mode == 2 ? "SYM2" : "NUM", col: 0, row: 2, colSpan: 1.3, function: true, fontSize: 15))
+            for (i, title) in [".", ",", "?", "!", "'"].enumerated() {
+                keys.append(Key(title: title, action: title, col: 1.4 + CGFloat(i) * 1.25, row: 2, colSpan: 1.15, fontSize: 26))
+            }
+            keys.append(Key(title: "\u{232b}", action: "DEL", col: 7.75, row: 2, colSpan: 2.25, function: true, fontSize: 20))
+            keys.append(Key(title: "ABC", action: "ABC", col: 0, row: 3, colSpan: 1.1, function: true, fontSize: 15))
+            keys.append(Key(title: "\u{263a}\u{fe0e}", action: "EMOJI", col: 1.2, row: 3, colSpan: 0.9, function: true, fontSize: 24))
+            keys.append(Key(title: "space", action: "SPACE", col: 2.2, row: 3, colSpan: 5.2, fontSize: 15))
+            keys.append(Key(title: "\u{23ce}", action: "RET", col: 7.6, row: 3, colSpan: 2.4, function: true, fontSize: 32))
         }
-
         for key in keys {
             let b = UIButton(type: .custom)
             b.setTitle(key.title, for: .normal)
@@ -620,7 +642,7 @@ class KeyboardViewController: UIInputViewController {
             return
         }
         let gap: CGFloat = 3
-        let cols = mode == 0 ? totalCols : 5
+        let cols = mode == 1 ? 5 : totalCols
         let cellW = max(10, (w - gap * (cols + 1)) / cols)
         let rowsH = h - headerH - suggestH
         let cellH = max(10, (rowsH - gap * 5) / 4)
@@ -761,7 +783,17 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func showPreview(for sender: UIButton, title: String) {
-        hidePreview()
+        if let bubble = previewView, let lab = previewLabel {
+            lab.text = title
+            let pw = max(52, sender.frame.width * 1.55)
+            var x = sender.frame.midX - pw / 2
+            x = min(max(2, x), max(2, view.bounds.width - pw - 2))
+            bubble.frame = CGRect(x: x, y: max(0, sender.frame.minY - 68), width: pw, height: 66)
+            lab.frame = bubble.bounds
+            bubble.isHidden = false
+            view.bringSubviewToFront(bubble)
+            return
+        }
         let pw = max(52, sender.frame.width * 1.55)
         let ph: CGFloat = 66
         var x = sender.frame.midX - pw / 2
@@ -789,9 +821,7 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func hidePreview() {
-        previewView?.removeFromSuperview()
-        previewView = nil
-        previewLabel = nil
+        previewView?.isHidden = true
     }
 
     @objc private func keyDown(_ sender: UIButton) {
@@ -799,16 +829,18 @@ class KeyboardViewController: UIInputViewController {
         let key = keys[sender.tag]
         let action = key.action
         // iPhone jaisa bara letter popup, sirf character keys par.
-        if action.count == 1 {
+        if action.count == 1 && action.rangeOfCharacter(from: CharacterSet.letters) != nil {
             showPreview(for: sender, title: key.title)
         }
         switch action {
         case "DEL":
+            let wasUpper = uppercase
             textDocumentProxy.deleteBackward()
             if alphabetCount > 0 { alphabetCount -= 1 }
             if !typedBuffer.isEmpty { typedBuffer.removeLast() }
+            punctCycle = 0
             checkAutoCap()
-            rebuild()
+            if uppercase != wasUpper { rebuild() }
         case "RET":
             textDocumentProxy.insertText("\n")
             alphabetCount = 0; typedBuffer = ""; autoCapNext = true
@@ -841,7 +873,33 @@ class KeyboardViewController: UIInputViewController {
         case "ABC":
             mode = 0; rebuild()
         case "SYM":
-            mode = 2; rebuild()
+            // #@$ ek click = pehla special, do click = dusra special
+            if symTapPending {
+                symTapPending = false
+                mode = 5; rebuild()
+            } else {
+                symTapPending = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { [weak self] in
+                    guard let self = self, self.symTapPending else { return }
+                    self.symTapPending = false
+                    self.mode = 2; self.rebuild()
+                }
+            }
+        case "SYM2":
+            mode = 5; rebuild()
+        case "PUNCT":
+            // ek click .  do click ,  teen click :
+            let now = Date().timeIntervalSince1970
+            let chars = [".", ",", ":"]
+            if now - lastPunctTap < 0.9 && punctCycle > 0 {
+                textDocumentProxy.deleteBackward()
+                punctCycle = punctCycle % 3 + 1
+            } else {
+                punctCycle = 1
+            }
+            lastPunctTap = now
+            textDocumentProxy.insertText(chars[punctCycle - 1])
+            typedBuffer = "" 
         case "EMOJI":
             mode = 3; rebuild()
         case "SETTINGS":
@@ -893,15 +951,15 @@ class KeyboardViewController: UIInputViewController {
                 textDocumentProxy.insertText(hit[1])
                 typedBuffer = ""; alphabetCount = 0
                 shiftOnce = false; autoCapNext = true
-                DispatchQueue.main.async { [weak self] in
-                    self?.textDocumentProxy.insertText("\n")
-                }
+                textDocumentProxy.insertText("\n")
                 if !capsLock { rebuild() }
                 return
             }
         }
         // Letter pehle, newline alag — Yalla akela "\n" send karta hai.
+        let wasUpper = uppercase
         textDocumentProxy.insertText(text)
+        punctCycle = 0
         if isLetter {
             typedBuffer += text
             if typedBuffer.count > 20 { typedBuffer = String(typedBuffer.suffix(20)) }
@@ -909,7 +967,7 @@ class KeyboardViewController: UIInputViewController {
             if !capsLock && (shiftOnce || autoCapNext) {
                 shiftOnce = false; autoCapNext = false
             }
-            rebuild()
+            if uppercase != wasUpper { rebuild() }
             // agar ye kisi shortcut ki shuruaat hai to drop roko, pura shortcut banne do
             let lower = typedBuffer.lowercased()
             if dictEntries.contains(where: { $0[0].lowercased().hasPrefix(lower) && $0[0].count > lower.count }) {
@@ -927,9 +985,7 @@ class KeyboardViewController: UIInputViewController {
             if isCountable {
                 alphabetCount = 0
                 autoCapNext = true; typedBuffer = ""
-                DispatchQueue.main.async { [weak self] in
-                    self?.textDocumentProxy.insertText("\n")
-                }
+                textDocumentProxy.insertText("\n")
                 if !capsLock { rebuild() }
             }
         } else if isCountable {
@@ -937,9 +993,7 @@ class KeyboardViewController: UIInputViewController {
             if alphabetCount >= alphabetLimit {
                 alphabetCount = 0
                 autoCapNext = true; typedBuffer = ""
-                DispatchQueue.main.async { [weak self] in
-                    self?.textDocumentProxy.insertText("\n")
-                }
+                textDocumentProxy.insertText("\n")
                 if !capsLock { rebuild() }
             }
         }
