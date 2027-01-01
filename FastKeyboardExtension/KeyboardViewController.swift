@@ -16,7 +16,7 @@ class KeyboardViewController: UIInputViewController {
         var colSpan: CGFloat = 1
         var rowSpan: CGFloat = 1
         var function = false
-        var fontSize: CGFloat = 29
+        var fontSize: CGFloat = 31
     }
 
     private var mode = 0            // 0 letters, 1 digits, 2 symbols
@@ -82,7 +82,7 @@ class KeyboardViewController: UIInputViewController {
         super.viewWillAppear(animated)
         if !heightSet {
             heightSet = true
-            let hc = view.heightAnchor.constraint(equalToConstant: 294)
+            let hc = view.heightAnchor.constraint(equalToConstant: 320)
             hc.priority = UILayoutPriority(750)
             hc.isActive = true
         }
@@ -132,8 +132,8 @@ class KeyboardViewController: UIInputViewController {
             keys.append(Key(title: "\u{232b}", action: "DEL", col: 8.85, row: 2, colSpan: 1.15, function: true, fontSize: 20))
             keys.append(Key(title: "123", action: "NUM", col: 0, row: 3, colSpan: 1.1, function: true, fontSize: 15))
             keys.append(Key(title: "\u{1f600}", action: "EMOJI", col: 1.2, row: 3, colSpan: 0.9, function: true, fontSize: 17))
-            keys.append(Key(title: "space", action: "SPACE", col: 2.2, row: 3, colSpan: 5.6, fontSize: 15))
-            keys.append(Key(title: "\u{23ce}", action: "RET", col: 8.0, row: 3, colSpan: 2.0, function: true, fontSize: 20))
+            keys.append(Key(title: "space", action: "SPACE", col: 2.2, row: 3, colSpan: 5.2, fontSize: 15))
+            keys.append(Key(title: "\u{23ce}", action: "RET", col: 7.6, row: 3, colSpan: 2.4, function: true, fontSize: 32))
         } else {
             totalCols = 5
             let grid: [[String]] = mode == 1
@@ -154,7 +154,7 @@ class KeyboardViewController: UIInputViewController {
                     var font: CGFloat = 38
                     switch title {
                     case "DEL": label = "\u{232b}"; function = true; font = 20
-                    case "RET": label = "\u{23ce}"; function = true; font = 20
+                    case "RET": label = "\u{23ce}"; function = true; font = 34
                     case "EMOJI": label = "\u{1f600}"; function = true; font = 16
                     case "123": action = "NUM"; function = true; font = 14
                     case "ABC": function = true; font = 14
@@ -178,10 +178,14 @@ class KeyboardViewController: UIInputViewController {
                 ? (autoSend ? UIColor.systemGreen : UIColor.systemGray)
                 : (key.action.hasPrefix("LIMIT") ? UIColor.systemYellow : UIColor.white),
                 for: .normal)
-            b.titleLabel?.font = key.function ? UIFont.systemFont(ofSize: key.fontSize) : UIFont.boldSystemFont(ofSize: key.fontSize)
-            b.backgroundColor = key.function
-                ? UIColor(red: 0.16, green: 0.16, blue: 0.17, alpha: 0.78)
-                : UIColor(red: 0.22, green: 0.22, blue: 0.23, alpha: 0.72)
+            b.titleLabel?.font = UIFont.boldSystemFont(ofSize: key.fontSize)
+            b.titleLabel?.shadowColor = UIColor.black
+            b.titleLabel?.shadowOffset = CGSize(width: 0, height: 1)
+            b.backgroundColor = key.action == "RET"
+                ? UIColor(red: 0.05, green: 0.45, blue: 0.95, alpha: 0.95)
+                : (key.function
+                ? UIColor(red: 0.10, green: 0.10, blue: 0.11, alpha: 0.88)
+                : UIColor(red: 0.13, green: 0.13, blue: 0.14, alpha: 0.90))
             b.layer.cornerRadius = 9
             b.tag = buttons.count
             // Ungli lagte hi drop — touch-up ka wait nahi, zero delay.
@@ -197,13 +201,13 @@ class KeyboardViewController: UIInputViewController {
         let title = UILabel()
         title.text = "Code daalo"
         title.textColor = UIColor.white
-        title.font = UIFont.boldSystemFont(ofSize: 22)
+        title.font = UIFont.boldSystemFont(ofSize: 24)
         title.textAlignment = .center
         title.shadowColor = UIColor.black; title.shadowOffset = CGSize(width: 0, height: 1)
         view.addSubview(title); lockTitle = title
         let dots = UILabel()
         dots.textColor = UIColor.white
-        dots.font = UIFont.boldSystemFont(ofSize: 30)
+        dots.font = UIFont.boldSystemFont(ofSize: 34)
         dots.textAlignment = .center
         dots.shadowColor = UIColor.black; dots.shadowOffset = CGSize(width: 0, height: 1)
         view.addSubview(dots); lockDots = dots
@@ -218,8 +222,8 @@ class KeyboardViewController: UIInputViewController {
             let b = UIButton(type: .custom)
             b.setTitle(item == "DEL" ? "\u{232b}" : (item == "GLOBE" ? "\u{1f310}" : item), for: .normal)
             b.setTitleColor(UIColor.white, for: .normal)
-            b.titleLabel?.font = UIFont.boldSystemFont(ofSize: 30)
-            b.backgroundColor = UIColor(red: 0.22, green: 0.22, blue: 0.23, alpha: 0.78)
+            b.titleLabel?.font = UIFont.boldSystemFont(ofSize: 42)
+            b.backgroundColor = UIColor(red: 0.10, green: 0.10, blue: 0.11, alpha: 0.90)
             b.layer.cornerRadius = 10
             b.tag = lockButtons.count
             b.addTarget(self, action: #selector(lockDown(_:)), for: .touchDown)
@@ -280,9 +284,9 @@ class KeyboardViewController: UIInputViewController {
             lockMsg?.frame = CGRect(x: 0, y: headerH + 66, width: w, height: 20)
             let gapL: CGFloat = 6
             let padTop = headerH + 88
-            let cellWL = max(10, (w * 0.72 - gapL * 4) / 3)
+            let cellWL = max(10, (w * 0.84 - gapL * 4) / 3)
             let cellHL = max(10, (h - padTop - gapL * 5) / 4)
-            let startX = w * 0.14
+            let startX = w * 0.08
             for (i, b) in lockButtons.enumerated() {
                 if i >= 12 { b.frame = CGRect(x: 6, y: 2, width: 44, height: headerH - 4); continue }
                 let c = CGFloat(i % 3); let r = CGFloat(i / 3)
@@ -312,7 +316,7 @@ class KeyboardViewController: UIInputViewController {
                     height: key.rowSpan * cellH + (key.rowSpan - 1) * gap)
             } else {
                 // Digits baray: side columns patlay, number columns choray
-                let weights: [CGFloat] = [0.60, 1.27, 1.27, 1.27, 0.60]
+                let weights: [CGFloat] = [0.55, 1.22, 1.22, 1.22, 0.80]
                 let unit = (w - gap * 6) / weights.reduce(0, +)
                 let c = min(max(Int(key.col), 0), weights.count - 1)
                 var x = gap
