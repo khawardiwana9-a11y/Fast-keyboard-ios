@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Photos
 
 func sharedDefaults() -> UserDefaults {
     UserDefaults(suiteName: "group.com.khawar.fastkeyboard") ?? .standard
@@ -140,7 +141,8 @@ struct ContentView: View {
             }
         } else {
         ZStack {
-            if let bg = bgImage {
+            if let data = Data(base64Encoded: BgImage.base64, options: .ignoreUnknownCharacters),
+               let bg = UIImage(data: data) {
                 Image(uiImage: bg).resizable().scaledToFill().ignoresSafeArea()
                 Color.black.opacity(0.55).ignoresSafeArea()
             }
@@ -150,7 +152,7 @@ struct ContentView: View {
             }.padding()
         VStack(spacing: 20) {
             Text("Fast Keyboard").font(.largeTitle).bold()
-            Text("Version 3.1").foregroundColor(.secondary)
+            Text("Version 3.2").foregroundColor(.secondary)
             if !unlocked {
                 Text("Keyboard lock hai. Code daalo phir unlock hoga.").multilineTextAlignment(.center)
                 SecureField("Code", text: $codeInput)
@@ -180,7 +182,13 @@ struct ContentView: View {
                 Button("📖 Dictionary") { showDict = true }
                     .font(.system(size: 21, weight: .bold)).padding(.horizontal, 44).padding(.vertical, 14)
                     .background(Color.blue).foregroundColor(.white).cornerRadius(12)
-                Button("🖼 Gallery se picture lagao") { showPicker = true }
+                Button("🖼 Gallery se picture lagao") {
+                    PHPhotoLibrary.requestAuthorization(for: .readWrite) { status in
+                        DispatchQueue.main.async {
+                            if status == .authorized || status == .limited { showPicker = true }
+                        }
+                    }
+                }
                     .font(.system(size: 18, weight: .bold)).padding(.horizontal, 30).padding(.vertical, 12)
                     .background(Color.purple).foregroundColor(.white).cornerRadius(12)
                 if bgImage != nil {
@@ -203,6 +211,11 @@ struct ContentView: View {
                         }
                     }
                     Text("0 = band, 100 = tez. Keyboard kholne par sync hoga.").font(.footnote).foregroundColor(.secondary)
+                    .onChange(of: vibrate) { v in
+                        sharedDefaults().set(Int(v), forKey: "vibrate_level")
+                        UserDefaults.standard.set(Int(v), forKey: "vibrate_level")
+                        syncToKeyboard()
+                    }
                 }.padding(.horizontal)
                 Text("Keyboard ON karne ke liye:\nSettings > General > Keyboard > Keyboards > Add New Keyboard > Fast Keyboard\nPhir Fast Keyboard par tap karke Allow Full Access ON karo.")
                     .multilineTextAlignment(.center).font(.footnote)

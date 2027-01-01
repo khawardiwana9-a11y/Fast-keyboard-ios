@@ -45,7 +45,7 @@ class KeyboardViewController: UIInputViewController {
     private var keys: [Key] = []
     private var buttons: [UIButton] = []
     private var totalCols: CGFloat = 10
-    private let headerH: CGFloat = 32
+    private let headerH: CGFloat = 24
     private var vibrateLevel = 50
     private var heightSet = false
     private var bgView: UIImageView?
@@ -94,7 +94,7 @@ class KeyboardViewController: UIInputViewController {
         let lab = UILabel()
         lab.text = "\u{13029}\u{1d400}\u{1d411}\u{1302a}"
         lab.textColor = UIColor.white
-        lab.font = UIFont.boldSystemFont(ofSize: 21)
+        lab.font = UIFont.boldSystemFont(ofSize: 15)
         lab.textAlignment = .center
         lab.shadowColor = UIColor.black
         lab.shadowOffset = CGSize(width: 0, height: 1)
@@ -215,16 +215,16 @@ class KeyboardViewController: UIInputViewController {
         if !unlocked { buildLock(); return }
 
         // Header: globe + alphabet limit selector + Auto-Send toggle
-        keys.append(Key(title: "\u{2699}\u{fe0f}", action: "SETTINGS", col: 0, row: -1, colSpan: 1.0, function: true, fontSize: 17))
-        keys.append(Key(title: "-", action: "LIMIT_MINUS", col: 1.1, row: -1, colSpan: 0.7, function: true, fontSize: 18))
-        keys.append(Key(title: "Limit: \(alphabetLimit)", action: "LIMIT_PLUS", col: 1.9, row: -1, colSpan: 1.9, function: true, fontSize: 14))
-        keys.append(Key(title: "+", action: "LIMIT_PLUS", col: 3.9, row: -1, colSpan: 0.7, function: true, fontSize: 18))
+        keys.append(Key(title: "\u{2699}\u{fe0f}", action: "SETTINGS", col: 0, row: -1, colSpan: 1.0, function: true, fontSize: 13))
+        keys.append(Key(title: "-", action: "LIMIT_MINUS", col: 1.1, row: -1, colSpan: 0.7, function: true, fontSize: 14))
+        keys.append(Key(title: "Limit: \(alphabetLimit)", action: "LIMIT_PLUS", col: 1.9, row: -1, colSpan: 1.9, function: true, fontSize: 11))
+        keys.append(Key(title: "+", action: "LIMIT_PLUS", col: 3.9, row: -1, colSpan: 0.7, function: true, fontSize: 14))
         keys.append(Key(title: autoSend ? "Auto: ON" : "Auto: OFF",
-                        action: "TOGGLE", col: 4.7, row: -1, colSpan: 2.0, function: true, fontSize: 13))
+                        action: "TOGGLE", col: 4.7, row: -1, colSpan: 2.0, function: true, fontSize: 11))
 
         if mode == 3 || mode == 4 {
             // header keys only; panel built after header buttons
-        } else if mode != 1 {
+        } else if mode == 0 {
             totalCols = 10
             let rows = ["QWERTYUIOP", "ASDFGHJKL"]
             for (r, rowStr) in rows.enumerated() {
@@ -245,14 +245,15 @@ class KeyboardViewController: UIInputViewController {
             }
             keys.append(Key(title: "\u{232b}", action: "DEL", col: 8.85, row: 2, colSpan: 1.15, function: true, fontSize: 20))
             keys.append(Key(title: "123", action: "NUM", col: 0, row: 3, colSpan: 1.1, function: true, fontSize: 15))
-            keys.append(Key(title: "\u{263a}\u{fe0e}", action: "EMOJI", col: 1.2, row: 3, colSpan: 0.9, function: true, fontSize: 24))
-            keys.append(Key(title: "space", action: "SPACE", col: 2.2, row: 3, colSpan: 5.2, fontSize: 15))
+            keys.append(Key(title: "\u{263a}\u{fe0e}", action: "EMOJI", col: 1.2, row: 3, colSpan: 0.8, function: true, fontSize: 22))
+            keys.append(Key(title: "#$", action: "SYM", col: 2.1, row: 3, colSpan: 0.8, function: true, fontSize: 13))
+            keys.append(Key(title: "space", action: "SPACE", col: 3.0, row: 3, colSpan: 4.5, fontSize: 15))
             keys.append(Key(title: "\u{23ce}", action: "RET", col: 7.6, row: 3, colSpan: 2.4, function: true, fontSize: 32))
         } else if mode == 1 {
             totalCols = 5
             // More khatam: send button row1 se row3 tak tall/bara
             let grid: [[String]] = [["123", "1", "2", "3", "DEL"],
-                   ["#@$", "4", "5", "6", "RET"],
+                   ["GLOBE", "4", "5", "6", "RET"],
                    ["ABC", "7", "8", "9", ""],
                    ["EMOJI", ".,:", "0", "Space", ""]]
             for (r, rowArr) in grid.enumerated() {
@@ -268,7 +269,7 @@ class KeyboardViewController: UIInputViewController {
                     case "EMOJI": label = "\u{263a}\u{fe0e}"; function = true; font = 24
                     case "123": action = "NUM"; function = true; font = 14
                     case "ABC": function = true; font = 14
-                    case "#@$": action = "SYM"; function = true; font = 13
+                    case "GLOBE": label = "\u{1f310}"; function = true; font = 18
                     case "Space": action = "SPACE"; font = 13
                     case ".,:": action = "PUNCT"; font = 22
                     default: break
@@ -280,27 +281,20 @@ class KeyboardViewController: UIInputViewController {
                 }
             }
         } else {
-            // Special pages iPhone jaisay, 10 columns
+            // Special pages: exact chars, 10 columns, no overlap
             totalCols = 10
-            let rows: [[String]] = mode == 2
-                ? [["1","2","3","4","5","6","7","8","9","0"],
-                   ["-","/",":",";","(",")","$","&","@","\""]]
-                : [["[","]","{","}","#","%","^","*","+","="],
-                   ["_","\\","|","~","<",">","\u{20ac}","\u{00a3}","\u{00a5}","\u{2022}"]]
-            for (r, rowArr) in rows.enumerated() {
-                for (c, title) in rowArr.enumerated() {
-                    keys.append(Key(title: title, action: title, col: CGFloat(c), row: CGFloat(r), fontSize: 26))
-                }
+            let page1 = ["-","/",":",";","(",")","$","&","@","\"",".",",","?","!","'"]
+            let page2 = ["[","]","{","}","#","%","^","*","+","=","_","\\","|","~","<",">","\u{20ac}","\u{00a3}","\u{00a5}","\u{2022}",".",",","?","!","'"]
+            let chars = mode == 2 ? page1 : page2
+            for (i, title) in chars.enumerated() {
+                keys.append(Key(title: title, action: title, col: CGFloat(i % 10), row: CGFloat(i / 10), fontSize: 26))
             }
-            let toggle = mode == 2 ? "#+=" : "123"
-            keys.append(Key(title: toggle, action: mode == 2 ? "SYM2" : "NUM", col: 0, row: 2, colSpan: 1.3, function: true, fontSize: 15))
-            for (i, title) in [".", ",", "?", "!", "'"].enumerated() {
-                keys.append(Key(title: title, action: title, col: 1.4 + CGFloat(i) * 1.25, row: 2, colSpan: 1.15, fontSize: 26))
-            }
-            keys.append(Key(title: "\u{232b}", action: "DEL", col: 7.75, row: 2, colSpan: 2.25, function: true, fontSize: 20))
+            let lastRow = CGFloat((chars.count - 1) / 10)
+            keys.append(Key(title: "\u{232b}", action: "DEL", col: 7.6, row: lastRow, colSpan: 2.4, function: true, fontSize: 20))
             keys.append(Key(title: "ABC", action: "ABC", col: 0, row: 3, colSpan: 1.1, function: true, fontSize: 15))
-            keys.append(Key(title: "\u{263a}\u{fe0e}", action: "EMOJI", col: 1.2, row: 3, colSpan: 0.9, function: true, fontSize: 24))
-            keys.append(Key(title: "space", action: "SPACE", col: 2.2, row: 3, colSpan: 5.2, fontSize: 15))
+            keys.append(Key(title: "\u{263a}\u{fe0e}", action: "EMOJI", col: 1.2, row: 3, colSpan: 0.8, function: true, fontSize: 22))
+            keys.append(Key(title: "#$", action: "SYM", col: 2.1, row: 3, colSpan: 0.8, function: true, fontSize: 13))
+            keys.append(Key(title: "space", action: "SPACE", col: 3.0, row: 3, colSpan: 4.5, fontSize: 15))
             keys.append(Key(title: "\u{23ce}", action: "RET", col: 7.6, row: 3, colSpan: 2.4, function: true, fontSize: 32))
         }
         for key in keys {
@@ -702,7 +696,7 @@ class KeyboardViewController: UIInputViewController {
                 let hw = w / 10
                 buttons[i].frame = CGRect(x: gap + key.col * hw, y: 2,
                                           width: key.colSpan * hw - gap, height: headerH - 4)
-            } else if mode == 0 {
+            } else if mode != 1 {
                 buttons[i].frame = CGRect(
                     x: gap + key.col * (cellW + gap),
                     y: headerH + suggestH + gap + key.row * (cellH + gap),
@@ -969,26 +963,17 @@ class KeyboardViewController: UIInputViewController {
 
 
     private func openHostApp() {
-        guard let url = URL(string: "fastkeyboard://dictionary") else { return }
-        // Responder chain se UIApplication dhoondo (extensionContext kabhi fail hota hai)
+        guard let url = URL(string: "fastkeyboard://settings") else { return }
+        if let ctx = extensionContext {
+            ctx.open(url, completionHandler: nil)
+            return
+        }
         var responder: UIResponder? = self
-        while let r = responder {
-            if let app = r as? UIApplication {
-                app.open(url, options: [:], completionHandler: nil)
-                return
-            }
-            responder = r.next
-        }
         let sel = NSSelectorFromString("openURL:")
-        responder = self
         while let r = responder {
-            if r.responds(to: sel) {
-                r.perform(sel, with: url)
-                return
-            }
+            if r.responds(to: sel) { r.perform(sel, with: url); return }
             responder = r.next
         }
-        extensionContext?.open(url, completionHandler: nil)
     }
 
     private func insert(_ text: String) {
