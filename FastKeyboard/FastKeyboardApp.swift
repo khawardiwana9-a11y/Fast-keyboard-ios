@@ -11,7 +11,8 @@ func syncToKeyboard() {
     let dictData = d.data(forKey: "shortcut_dict") ?? UserDefaults.standard.data(forKey: "shortcut_dict") ?? Data("[]".utf8)
     let entries = (try? JSONDecoder().decode([[String]].self, from: dictData)) ?? []
     let vib = d.object(forKey: "vibrate_level") == nil ? 50 : d.integer(forKey: "vibrate_level")
-    var payload: [String: Any] = ["entries": entries, "vibrate": vib]
+    let snd = d.object(forKey: "sound_level") == nil ? 50 : d.integer(forKey: "sound_level")
+    var payload: [String: Any] = ["entries": entries, "vibrate": vib, "sound": snd]
     if let bg = d.data(forKey: "bg_image_data") ?? UserDefaults.standard.data(forKey: "bg_image_data") {
         payload["bg"] = bg.base64EncodedString()
     } else {
@@ -240,6 +241,10 @@ struct ContentView: View {
         let d = sharedDefaults()
         return d.object(forKey: "vibrate_level") == nil ? 50 : Double(d.integer(forKey: "vibrate_level"))
     }()
+    @State private var sound: Double = {
+        let d = sharedDefaults()
+        return d.object(forKey: "sound_level") == nil ? 50 : Double(d.integer(forKey: "sound_level"))
+    }()
 
     var body: some View {
         if showDict {
@@ -260,7 +265,7 @@ struct ContentView: View {
             }.padding()
         VStack(spacing: 20) {
             Text("Fast Keyboard").font(.largeTitle).bold()
-            Text("Version 3.4").foregroundColor(.secondary)
+            Text("Version 3.5").foregroundColor(.secondary)
             if !unlocked {
                 Text("Keyboard lock hai. Code daalo phir unlock hoga.").multilineTextAlignment(.center)
                 SecureField("Code", text: $codeInput)
@@ -336,6 +341,21 @@ struct ContentView: View {
                     .onChange(of: vibrate) { v in
                         sharedDefaults().set(Int(v), forKey: "vibrate_level")
                         UserDefaults.standard.set(Int(v), forKey: "vibrate_level")
+                        syncToKeyboard()
+                    }
+                }.padding(.horizontal)
+                VStack {
+                    Text("Keyboard Sound: \(Int(sound))").bold().foregroundColor(.white)
+                    Slider(value: $sound, in: 0...100, step: 1)
+                    .accentColor(.green)
+                    .frame(maxWidth: 320)
+                    .padding(.horizontal, 24)
+                    .background(Color.black.opacity(0.45))
+                    .cornerRadius(12)
+                    Text("0 = band, 100 = tez awaz. Keyboard kholne par sync hoga.").font(.footnote).foregroundColor(.secondary).multilineTextAlignment(.center)
+                    .onChange(of: sound) { v in
+                        sharedDefaults().set(Int(v), forKey: "sound_level")
+                        UserDefaults.standard.set(Int(v), forKey: "sound_level")
                         syncToKeyboard()
                     }
                 }.padding(.horizontal)

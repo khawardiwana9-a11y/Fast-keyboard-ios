@@ -1,4 +1,5 @@
 import UIKit
+import AVFoundation
 
 // Fast Keyboard v1.3 — minimal bulletproof keyboard extension.
 // Frame-based layout only: no AutoLayout stacks, no SF Symbols,
@@ -48,6 +49,8 @@ class KeyboardViewController: UIInputViewController {
     private var totalCols: CGFloat = 10
     private let headerH: CGFloat = 24
     private var vibrateLevel = 50
+    private var soundLevel = 50
+    private var clickPlayer: AVAudioPlayer?
     private var heightSet = false
     private var bgView: UIImageView?
     private var arLabel: UILabel?
@@ -111,6 +114,10 @@ class KeyboardViewController: UIInputViewController {
             ? (UserDefaults.standard.object(forKey: "vibrate_level") == nil ? 50 : UserDefaults.standard.integer(forKey: "vibrate_level"))
             : shared.integer(forKey: "vibrate_level")
         vibrateLevel = min(100, max(0, vibrateLevel))
+        soundLevel = shared.object(forKey: "sound_level") == nil
+            ? (UserDefaults.standard.object(forKey: "sound_level") == nil ? 50 : UserDefaults.standard.integer(forKey: "sound_level"))
+            : shared.integer(forKey: "sound_level")
+        soundLevel = min(100, max(0, soundLevel))
         importClipboardSync()
         let savedLimit = UserDefaults.standard.integer(forKey: "alphabet_limit")
         alphabetLimit = savedLimit == 0 ? 1 : min(20, max(1, savedLimit))
@@ -156,6 +163,11 @@ class KeyboardViewController: UIInputViewController {
                 UserDefaults.standard.set(bgData, forKey: "bg_image_data")
                 applyBg(img)
             }
+        }
+        if let sndNum = obj["sound"] as? NSNumber {
+            soundLevel = min(100, max(0, sndNum.intValue))
+            shared.set(soundLevel, forKey: "sound_level")
+            UserDefaults.standard.set(soundLevel, forKey: "sound_level")
         }
         if let vibNum = obj["vibrate"] as? NSNumber {
             let vib = vibNum.intValue
@@ -207,6 +219,36 @@ class KeyboardViewController: UIInputViewController {
         }
     }
 
+    private func playClick() {
+        guard soundLevel > 0 else { return }
+        let level = soundLevel
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            if self.clickPlayer == nil {
+                // Choti si click tone code se banti hai, volume slider se control hoti hai.
+                let rate = 22050, frames = 700
+                var data = Data()
+                func le32(_ v: UInt32) { var x = v.littleEndian; data.append(Data(bytes: &x, count: 4)) }
+                func le16(_ v: UInt16) { var x = v.littleEndian; data.append(Data(bytes: &x, count: 2)) }
+                data.append("RIFF".data(using: .ascii)!); le32(UInt32(36 + frames * 2))
+                data.append("WAVEfmt ".data(using: .ascii)!); le32(16); le16(1); le16(1)
+                le32(UInt32(rate)); le32(UInt32(rate * 2)); le16(2); le16(16)
+                data.append("data".data(using: .ascii)!); le32(UInt32(frames * 2))
+                for i in 0..<frames {
+                    let t = Double(i) / Double(rate)
+                    let env = exp(-t * 90)
+                    let v = Int16(max(-1, min(1, sin(2 * Double.pi * 1800 * t) * env)) * 28000)
+                    le16(UInt16(bitPattern: v))
+                }
+                self.clickPlayer = try? AVAudioPlayer(data: data)
+                self.clickPlayer?.prepareToPlay()
+            }
+            self.clickPlayer?.volume = Float(level) / 100.0
+            self.clickPlayer?.currentTime = 0
+            self.clickPlayer?.play()
+        }
+    }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         importClipboardSync()
@@ -218,7 +260,7 @@ class KeyboardViewController: UIInputViewController {
         if unlocked { rebuild() }
         if !heightSet {
             heightSet = true
-            let hc = view.heightAnchor.constraint(equalToConstant: 545)
+            let hc = view.heightAnchor.constraint(equalToConstant: 550)
             hc.priority = UILayoutPriority(750)
             hc.isActive = true
         }
@@ -227,6 +269,7 @@ class KeyboardViewController: UIInputViewController {
     // MARK: - Key definitions
 
     private func rebuild() {
+        stopDeleteRepeat()
         hidePreview()
         for b in buttons { b.removeFromSuperview() }
         buttons = []
@@ -298,7 +341,7 @@ class KeyboardViewController: UIInputViewController {
                     case "DEL": label = "\u{232b}"; function = true; font = 20
                     case "RET": label = "\u{23ce}"; function = true; font = 40
                     case "EMOJI": label = "\u{263a}\u{fe0e}"; function = true; font = 24
-                    case "PLUSSYM": action = "SYM"; label = "+"; function = true; font = 24
+                    case "PLUSSYM": action = "+"; label = "+"; font = 24
                     case "ABC": function = true; font = 14
                     case "SYM": label = "#$"; function = true; font = 16
                     case "Space": action = "SPACE"; font = 13
@@ -399,6 +442,7 @@ class KeyboardViewController: UIInputViewController {
             ("Food", "\u{1f34e}\u{1f34f}\u{1f350}\u{1f34a}\u{1f34b}\u{1f34c}\u{1f349}\u{1f347}\u{1f353}\u{1f348}\u{1f352}\u{1f351}\u{1f96d}\u{1f34d}\u{1f965}\u{1f95d}\u{1f345}\u{1f346}\u{1f951}\u{1f966}\u{1f96c}\u{1f952}\u{1f336}\u{1f33d}\u{1f955}\u{1f954}\u{1f360}\u{1f950}\u{1f35e}\u{1f956}\u{1f968}\u{1f95e}\u{1f9c0}\u{1f356}\u{1f357}\u{1f969}\u{1f953}\u{1f354}\u{1f35f}\u{1f355}\u{1f32d}\u{1f96a}\u{1f32e}\u{1f32f}\u{1f957}\u{1f372}\u{1f35c}\u{1f35d}\u{1f363}\u{1f371}\u{1f964}\u{2615}\u{1f375}\u{1f37a}\u{1f37b}\u{1f942}\u{1f377}\u{1f943}\u{1f382}\u{1f370}\u{1f9c1}\u{1f36b}\u{1f36c}\u{1f36d}"),
             ("Travel", "\u{1f697}\u{1f695}\u{1f699}\u{1f68c}\u{1f68e}\u{1f3ce}\u{1f693}\u{1f691}\u{1f692}\u{1f690}\u{1f69a}\u{1f69b}\u{1f69c}\u{1f6b2}\u{1f6f5}\u{1f3cd}\u{1f6a8}\u{2708}\u{1f6eb}\u{1f6ec}\u{1f680}\u{1f6f8}\u{1f681}\u{26f5}\u{1f6a4}\u{1f6a2}\u{2693}\u{1f3d6}\u{1f3dd}\u{1f3d5}\u{1f30d}\u{1f30e}\u{1f30f}\u{1f5fa}\u{1f9ed}\u{1f3d4}\u{26f0}\u{1f3d9}\u{1f305}\u{1f307}\u{1f303}\u{1f309}"),
             ("Objects", "\u{231a}\u{1f4f1}\u{1f4bb}\u{2328}\u{1f5a5}\u{1f5a8}\u{1f4f7}\u{1f4f8}\u{1f4f9}\u{1f3a5}\u{1f4fa}\u{1f4fb}\u{1f3a7}\u{1f3a4}\u{1f3bc}\u{1f3b9}\u{1f941}\u{1f3b8}\u{1f3ba}\u{1f3bb}\u{1f3b2}\u{265f}\u{1f3af}\u{1f3b3}\u{1f3ae}\u{1f579}\u{1f4a1}\u{1f526}\u{1f56f}\u{1f4da}\u{1f4d6}\u{1f4dd}\u{270f}\u{1f58a}\u{1f4cc}\u{2702}\u{1f511}\u{1f512}\u{1f513}\u{1f528}\u{2692}\u{2699}\u{1f9f2}\u{1f52b}\u{1f4a3}\u{1f52a}\u{1f6e1}\u{1f6ac}\u{26b0}\u{1f6bd}\u{1f6bf}\u{1f6c1}"),
+            ("Flags", "\u{1f1f5}\u{1f1f0}\u{1f1f8}\u{1f1e6}\u{1f1e6}\u{1f1ea}\u{1f1ee}\u{1f1f3}\u{1f1e7}\u{1f1e9}\u{1f1ec}\u{1f1e7}\u{1f1fa}\u{1f1f8}\u{1f1e8}\u{1f1e6}\u{1f1e6}\u{1f1fa}\u{1f1e9}\u{1f1ea}\u{1f1eb}\u{1f1f7}\u{1f1ee}\u{1f1f9}\u{1f1ea}\u{1f1f8}\u{1f1f9}\u{1f1f7}\u{1f1ea}\u{1f1ec}\u{1f1ee}\u{1f1f6}\u{1f1ee}\u{1f1f7}\u{1f1e6}\u{1f1eb}\u{1f1e8}\u{1f1f3}\u{1f1ef}\u{1f1f5}\u{1f1f0}\u{1f1f7}\u{1f1ee}\u{1f1e9}\u{1f1f2}\u{1f1fe}\u{1f1f8}\u{1f1ec}\u{1f1f9}\u{1f1ed}\u{1f1fb}\u{1f1f3}\u{1f1f5}\u{1f1ed}\u{1f1f1}\u{1f1f0}\u{1f1f3}\u{1f1f5}\u{1f1f6}\u{1f1e6}\u{1f1f0}\u{1f1fc}\u{1f1f4}\u{1f1f2}\u{1f1e7}\u{1f1ed}\u{1f1ef}\u{1f1f4}\u{1f1f1}\u{1f1e7}\u{1f1f8}\u{1f1fe}\u{1f1fe}\u{1f1ea}\u{1f1f5}\u{1f1f8}\u{1f1f2}\u{1f1e6}\u{1f1e9}\u{1f1ff}\u{1f1f9}\u{1f1f3}\u{1f1f1}\u{1f1fe}\u{1f1f8}\u{1f1e9}\u{1f1f3}\u{1f1ec}\u{1f1ff}\u{1f1e6}\u{1f1f0}\u{1f1ea}\u{1f1e7}\u{1f1f7}\u{1f1f2}\u{1f1fd}\u{1f1e6}\u{1f1f7}\u{1f1f7}\u{1f1fa}\u{1f1fa}\u{1f1e6}\u{1f1f3}\u{1f1f1}\u{1f1e7}\u{1f1ea}\u{1f1e8}\u{1f1ed}\u{1f1e6}\u{1f1f9}\u{1f1f8}\u{1f1ea}\u{1f1f3}\u{1f1f4}\u{1f1e9}\u{1f1f0}\u{1f1eb}\u{1f1ee}\u{1f1f5}\u{1f1f1}\u{1f1f5}\u{1f1f9}\u{1f1ec}\u{1f1f7}\u{1f1ee}\u{1f1ea}\u{1f1f3}\u{1f1ff}"),
             ("Symbols", "\u{2764}\u{1f494}\u{1f4a2}\u{1f4a5}\u{1f4ab}\u{1f4a6}\u{1f4a8}\u{1f573}\u{1f4a3}\u{1f4ac}\u{1f441}\u{1f5e8}\u{1f5ef}\u{1f4ad}\u{1f4a4}\u{2660}\u{2663}\u{2665}\u{2666}\u{1f0cf}\u{1f004}\u{1f550}\u{1f551}\u{1f552}\u{1f553}\u{1f554}\u{1f555}\u{1f556}\u{1f557}\u{1f558}\u{1f559}\u{1f55a}\u{1f55b}\u{267f}\u{267e}\u{2695}\u{2622}\u{2623}\u{2626}\u{271d}\u{262a}\u{1f6d0}\u{26ce}\u{2648}\u{2649}\u{264a}\u{264b}\u{264c}\u{264d}\u{264e}\u{264f}\u{2650}\u{2651}\u{2652}\u{2653}\u{1f194}\u{269b}\u{1f251}\u{2622}\u{1f4f4}\u{1f4f3}\u{1f250}\u{1f251}\u{3299}\u{3297}\u{1f234}\u{1f235}\u{1f236}\u{1f237}\u{1f238}\u{1f239}\u{1f23a}\u{1f250}\u{1f251}\u{1f232}\u{1f233}\u{1f234}\u{1f235}\u{1f236}\u{1f237}\u{1f238}\u{1f239}\u{1f23a}\u{1f250}\u{1f251}\u{3299}\u{3297}\u{1f201}\u{1f202}\u{1f21a}\u{1f22f}\u{1f232}\u{1f233}\u{1f234}\u{1f235}\u{1f236}\u{1f237}\u{1f238}\u{1f239}\u{1f23a}\u{1f250}\u{1f251}\u{3299}\u{3297}")
         ]
         for (name, emojis) in groups {
@@ -656,6 +700,11 @@ class KeyboardViewController: UIInputViewController {
         }
     }
 
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        stopDeleteRepeat()
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         layoutKeys()
@@ -764,13 +813,13 @@ class KeyboardViewController: UIInputViewController {
         let pw = panel.bounds.width; let ph = panel.bounds.height
         guard pw > 0, ph > 0 else { return }
         if mode == 3 {
-            // top row ABC/globe/del = first 3 panel buttons
+            // ABC / #$ / delete neeche wali side par
             let bw = pw / 3
             for i in 0..<min(3, panelButtons.count) {
-                panelButtons[i].frame = CGRect(x: CGFloat(i) * bw + 3, y: 3, width: bw - 6, height: 36)
+                panelButtons[i].frame = CGRect(x: CGFloat(i) * bw + 3, y: ph - 42, width: bw - 6, height: 38)
             }
             guard let scroll = emojiScroll else { return }
-            scroll.frame = CGRect(x: 0, y: 42, width: pw, height: ph - 42)
+            scroll.frame = CGRect(x: 0, y: 0, width: pw, height: ph - 46)
             let cols = 8
             let cell = pw / CGFloat(cols)
             var y: CGFloat = 0
@@ -1039,24 +1088,24 @@ class KeyboardViewController: UIInputViewController {
 
     private func openHostApp() {
         guard let url = URL(string: "fastkeyboard://settings") else { return }
-        // Pehle extensionContext (Allow Full Access ke saath yehi sahi tareeqa hai).
-        // Agar ye fail ho to responder chain mein sirf UIApplication par openURL try karo —
-        // pehle kisi bhi responder par perform ho jata tha jo chup chaap fail ho jata tha.
-        if let ctx = extensionContext {
-            ctx.open(url) { [weak self] success in
-                if !success { self?.openViaResponderChain(url) }
-            }
-        } else {
-            openViaResponderChain(url)
-        }
+        // extensionContext keyboard mein success bata kar bhi kuch nahi kholta tha,
+        // is liye responder chain pehle aur har haal mein try karo.
+        openViaResponderChain(url)
+        extensionContext?.open(url, completionHandler: nil)
     }
 
     private func openViaResponderChain(_ url: URL) {
         var responder: UIResponder? = self
-        let sel = NSSelectorFromString("openURL:")
         while let r = responder {
-            if NSStringFromClass(type(of: r)) == "UIApplication" && r.responds(to: sel) {
-                _ = r.perform(sel, with: url)
+            if NSStringFromClass(type(of: r)) == "UIApplication" {
+                let sel3 = NSSelectorFromString("openURL:options:completionHandler:")
+                if r.responds(to: sel3) {
+                    _ = r.perform(sel3, with: url, with: [String: Any]())
+                }
+                let sel1 = NSSelectorFromString("openURL:")
+                if r.responds(to: sel1) {
+                    _ = r.perform(sel1, with: url)
+                }
                 return
             }
             responder = r.next
@@ -1064,7 +1113,7 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func insert(_ text: String) {
-        if text.count == 1 && text.rangeOfCharacter(from: CharacterSet.alphanumerics) != nil { doVibrate() }
+        if text.count == 1 && text.rangeOfCharacter(from: CharacterSet.alphanumerics) != nil { doVibrate(); playClick() }
         // Dictionary shortcut: Pp/PP/pp -> pura word + auto drop
         let isLetter = text.count == 1 && text.rangeOfCharacter(from: CharacterSet.letters) != nil
         if isLetter && !dictEntries.isEmpty {
