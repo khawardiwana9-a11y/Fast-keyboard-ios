@@ -42,7 +42,7 @@ class KeyboardViewController: UIInputViewController {
     private var keys: [Key] = []
     private var buttons: [UIButton] = []
     private var totalCols: CGFloat = 10
-    private let headerH: CGFloat = 28
+    private let headerH: CGFloat = 34
     private var heightSet = false
     private var bgView: UIImageView?
     private var arLabel: UILabel?
@@ -99,7 +99,7 @@ class KeyboardViewController: UIInputViewController {
         super.viewWillAppear(animated)
         if !heightSet {
             heightSet = true
-            let hc = view.heightAnchor.constraint(equalToConstant: 320)
+            let hc = view.heightAnchor.constraint(equalToConstant: 385)
             hc.priority = UILayoutPriority(750)
             hc.isActive = true
         }
@@ -287,19 +287,19 @@ class KeyboardViewController: UIInputViewController {
         let title = UILabel()
         title.text = settingsMsg.isEmpty ? "Dictionary  (shortcut type karo, word auto drop)" : settingsMsg
         title.textColor = UIColor.systemYellow
-        title.font = UIFont.boldSystemFont(ofSize: 13)
+        title.font = UIFont.boldSystemFont(ofSize: 15)
         title.textAlignment = .center; title.tag = 7001
         title.adjustsFontSizeToFitWidth = true; title.minimumScaleFactor = 0.6
         panel.addSubview(title)
-        let wordBtn = panelButton("Word: " + (draftWord.isEmpty ? "____" : draftWord), "FIELD:0", font: 15,
+        let wordBtn = panelButton("Word: " + (draftWord.isEmpty ? "____" : draftWord), "FIELD:0", font: 17,
             bg: settingsField == 0 ? UIColor(red: 0.05, green: 0.45, blue: 0.95, alpha: 0.95)
                                    : UIColor(red: 0.13, green: 0.13, blue: 0.14, alpha: 0.92))
         panel.addSubview(wordBtn)
-        let scBtn = panelButton("Shortcut: " + (draftShortcut.isEmpty ? "____" : draftShortcut), "FIELD:1", font: 15,
+        let scBtn = panelButton("Shortcut: " + (draftShortcut.isEmpty ? "____" : draftShortcut), "FIELD:1", font: 17,
             bg: settingsField == 1 ? UIColor(red: 0.05, green: 0.45, blue: 0.95, alpha: 0.95)
                                    : UIColor(red: 0.13, green: 0.13, blue: 0.14, alpha: 0.92))
         panel.addSubview(scBtn)
-        let add = panelButton("Add +", "DICT_ADD", font: 15,
+        let add = panelButton("Add +", "DICT_ADD", font: 17,
             bg: UIColor(red: 0.05, green: 0.55, blue: 0.25, alpha: 0.95))
         panel.addSubview(add)
         let abc = panelButton("ABC", "ABC", font: 15)
@@ -307,7 +307,7 @@ class KeyboardViewController: UIInputViewController {
         let globe = panelButton("\u{1f310}", "GLOBE", font: 15)
         panel.addSubview(globe)
         // saved list (max 3 visible rows, tap X delete)
-        for (i, e) in dictEntries.prefix(3).enumerated() {
+        for (i, e) in dictEntries.prefix(2).enumerated() {
             let lab = UILabel()
             lab.text = "\(e[0])  \u{2192}  \(e[1])"
             lab.textColor = UIColor.white
@@ -324,7 +324,7 @@ class KeyboardViewController: UIInputViewController {
             for ch in rowStr {
                 let letter = String(ch)
                 let b = panelButton(settingsField == 1 ? letter : letter,
-                                    "TYPE:" + letter, font: 17)
+                                    "TYPE:" + letter, font: 21)
                 panel.addSubview(b)
             }
         }
@@ -560,29 +560,29 @@ class KeyboardViewController: UIInputViewController {
             if col != 0 { y += cell }
             scroll.contentSize = CGSize(width: pw, height: y + 10)
         } else if mode == 4 {
-            panel.viewWithTag(7001)?.frame = CGRect(x: 4, y: 2, width: pw - 8, height: 20)
-            // buttons order: word, shortcut, add, abc, globe, [del x n], typing rows, space, del
-            let nList = min(3, dictEntries.count)
+            panel.viewWithTag(7001)?.frame = CGRect(x: 4, y: 2, width: pw - 8, height: 24)
+            let nList = min(2, dictEntries.count)
             if panelButtons.count >= 5 {
-                panelButtons[0].frame = CGRect(x: 4, y: 24, width: pw * 0.42, height: 34)
-                panelButtons[1].frame = CGRect(x: pw * 0.44, y: 24, width: pw * 0.30, height: 34)
-                panelButtons[2].frame = CGRect(x: pw * 0.76, y: 24, width: pw * 0.22, height: 34)
-                panelButtons[3].frame = CGRect(x: 4, y: ph - 38, width: 64, height: 34)
-                panelButtons[4].frame = CGRect(x: 72, y: ph - 38, width: 48, height: 34)
+                panelButtons[0].frame = CGRect(x: 4, y: 28, width: pw * 0.42, height: 44)
+                panelButtons[1].frame = CGRect(x: pw * 0.44, y: 28, width: pw * 0.30, height: 44)
+                panelButtons[2].frame = CGRect(x: pw * 0.76, y: 28, width: pw * 0.22, height: 44)
+                panelButtons[3].frame = CGRect(x: 4, y: ph - 46, width: 70, height: 42)
+                panelButtons[4].frame = CGRect(x: 78, y: ph - 46, width: 52, height: 42)
             }
-            var y: CGFloat = 62
+            var y: CGFloat = 78
             for i in 0..<nList {
-                panel.viewWithTag(7100 + i)?.frame = CGRect(x: 10, y: y, width: pw - 60, height: 20)
+                panel.viewWithTag(7100 + i)?.frame = CGRect(x: 10, y: y, width: pw - 60, height: 24)
                 let bi = 5 + i
                 if bi < panelButtons.count {
-                    panelButtons[bi].frame = CGRect(x: pw - 44, y: y, width: 36, height: 20)
+                    panelButtons[bi].frame = CGRect(x: pw - 46, y: y, width: 38, height: 24)
                 }
-                y += 22
+                y += 27
             }
-            // typing rows start after list deletes
+            // In-panel QWERTY: field select karke yahin type karo, keyboard gayab nahi hota
             let start = 5 + nList
             let rows = [10, 9, 7]
-            let rowH = max(30, (ph - y - 44) / 3)
+            let avail = max(90, ph - y - 52)
+            let rowH = avail / 3
             var idx = start
             for (r, count) in rows.enumerated() {
                 let cellW = pw / 10
@@ -596,10 +596,10 @@ class KeyboardViewController: UIInputViewController {
                 }
             }
             if idx < panelButtons.count {
-                panelButtons[idx].frame = CGRect(x: 124, y: ph - 38, width: pw - 124 - 70, height: 34)
+                panelButtons[idx].frame = CGRect(x: 134, y: ph - 46, width: pw - 134 - 76, height: 42)
             }
             if idx + 1 < panelButtons.count {
-                panelButtons[idx + 1].frame = CGRect(x: pw - 64, y: ph - 38, width: 60, height: 34)
+                panelButtons[idx + 1].frame = CGRect(x: pw - 70, y: ph - 46, width: 66, height: 42)
             }
         }
     }
