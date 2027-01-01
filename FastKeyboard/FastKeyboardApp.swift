@@ -19,7 +19,7 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 20) {
             Text("Fast Keyboard").font(.largeTitle).bold()
-            Text("Version 1.9 TEST").foregroundColor(.secondary)
+            Text("Version 2.0").foregroundColor(.secondary)
             if !unlocked {
                 Text("Keyboard lock hai. Code daalo phir unlock hoga.")
                     .multilineTextAlignment(.center)
@@ -48,7 +48,7 @@ struct ContentView: View {
                 .font(.system(size: 20, weight: .bold))
                 .padding(.horizontal, 40).padding(.vertical, 12)
                 .background(Color.blue).foregroundColor(.white).cornerRadius(10)
-                Text("TEST build: keyboard plain hai, code sirf app mein hai.")
+                Text("Note: keyboard pehli dafa khulne par wahan bhi ek dafa code daalna hoga.")
                     .font(.footnote).foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
             } else {
