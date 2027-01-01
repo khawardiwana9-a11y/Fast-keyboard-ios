@@ -70,6 +70,8 @@ class KeyboardViewController: UIInputViewController {
     private var deleteTimer: Timer?
     private var deleteDelayTimer: Timer?
     private var cursorMode = false
+    private var dropping = false
+    private var pendingInserts: [String] = []
     private var cursorStartX: CGFloat = 0
     private var cursorStartY: CGFloat = 0
     private var cursorMoved = 0
@@ -181,8 +183,16 @@ class KeyboardViewController: UIInputViewController {
     // taake Yalla usay send samjhe, text mein neeche wali line na bane.
     private func sendNewline() {
         autoCapNext = true; manualLower = false; typedBuffer = ""; alphabetCount = 0
+        // Pehla drop mukammal honay tak dusra letter type nahi hoga, queue mein rukega.
+        dropping = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
-            self?.textDocumentProxy.insertText("\n")
+            guard let self = self else { return }
+            self.textDocumentProxy.insertText("\n")
+            self.dropping = false
+            if !self.pendingInserts.isEmpty {
+                let next = self.pendingInserts.removeFirst()
+                self.insert(next)
+            }
         }
         if !capsLock { rebuild() }
     }
@@ -1113,6 +1123,7 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func insert(_ text: String) {
+        if dropping { pendingInserts.append(text); return }
         if text.count == 1 && text.rangeOfCharacter(from: CharacterSet.alphanumerics) != nil { doVibrate(); playClick() }
         // Dictionary shortcut: Pp/PP/pp -> pura word + auto drop
         let isLetter = text.count == 1 && text.rangeOfCharacter(from: CharacterSet.letters) != nil
