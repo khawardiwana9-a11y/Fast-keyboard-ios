@@ -36,7 +36,7 @@ struct ContentView: View {
                     Text("Ghalat code, dobara try karo.").foregroundColor(.red)
                 }
                 Button("Unlock") {
-                    if codeInput == "@302613352" {
+                    if codeInput == "@7630614" {
                         sharedDefaults().set(true, forKey: "ar_unlocked_v2")
                         unlocked = true
                         wrong = false

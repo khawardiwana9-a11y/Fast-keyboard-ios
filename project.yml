@@ -35,8 +35,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.khawar.fastkeyboard
-        MARKETING_VERSION: "2.2"
-        CURRENT_PROJECT_VERSION: "22"
+        MARKETING_VERSION: "2.3"
+        CURRENT_PROJECT_VERSION: "23"
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
         CODE_SIGN_STYLE: Manual
@@ -67,8 +67,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.khawar.fastkeyboard.Keyboard
-        MARKETING_VERSION: "2.2"
-        CURRENT_PROJECT_VERSION: "22"
+        MARKETING_VERSION: "2.3"
+        CURRENT_PROJECT_VERSION: "23"
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
         CODE_SIGN_STYLE: Manual

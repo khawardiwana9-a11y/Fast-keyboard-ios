@@ -249,11 +249,11 @@ class KeyboardViewController: UIInputViewController {
             if !enteredCode.isEmpty { enteredCode.removeLast() }
             lockMsg?.text = ""; updateDots(); return
         }
-        guard enteredCode.count < 10 else { return }
+        guard enteredCode.count < 8 else { return }
         enteredCode += a
         updateDots()
-        if enteredCode.count == 10 {
-            if enteredCode == "@302613352" {
+        if enteredCode.count == 8 {
+            if enteredCode == "@7630614" {
                 UserDefaults.standard.set(true, forKey: "ar_unlocked_v2")
                 unlocked = true
                 enteredCode = ""
