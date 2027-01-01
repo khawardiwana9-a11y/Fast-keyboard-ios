@@ -19,7 +19,7 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 20) {
             Text("Fast Keyboard").font(.largeTitle).bold()
-            Text("Version 2.0").foregroundColor(.secondary)
+            Text("Version 2.1").foregroundColor(.secondary)
             if !unlocked {
                 Text("Keyboard lock hai. Code daalo phir unlock hoga.")
                     .multilineTextAlignment(.center)

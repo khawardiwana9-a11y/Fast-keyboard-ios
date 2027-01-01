@@ -15,8 +15,8 @@ targets:
       path: FastKeyboard/Info.plist
       properties:
         CFBundleDisplayName: "Fast Keyboard"
-        CFBundleShortVersionString: "2.0"
-        CFBundleVersion: "20"
+        CFBundleShortVersionString: "2.1"
+        CFBundleVersion: "21"
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
@@ -35,8 +35,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.khawar.fastkeyboard
-        MARKETING_VERSION: "2.0"
-        CURRENT_PROJECT_VERSION: "20"
+        MARKETING_VERSION: "2.1"
+        CURRENT_PROJECT_VERSION: "21"
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
         CODE_SIGN_STYLE: Manual
@@ -55,8 +55,8 @@ targets:
       path: FastKeyboardExtension/Info.plist
       properties:
         CFBundleDisplayName: "Fast Keyboard"
-        CFBundleShortVersionString: "2.0"
-        CFBundleVersion: "20"
+        CFBundleShortVersionString: "2.1"
+        CFBundleVersion: "21"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.keyboard-service
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
@@ -67,8 +67,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.khawar.fastkeyboard.Keyboard
-        MARKETING_VERSION: "2.0"
-        CURRENT_PROJECT_VERSION: "20"
+        MARKETING_VERSION: "2.1"
+        CURRENT_PROJECT_VERSION: "21"
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
         CODE_SIGN_STYLE: Manual

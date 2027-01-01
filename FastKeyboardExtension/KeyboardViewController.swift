@@ -38,6 +38,8 @@ class KeyboardViewController: UIInputViewController {
     private var lockMsg: UILabel?
     private var lockButtons: [UIButton] = []
     private var lockActions: [String] = []
+    private var previewView: UIView?
+    private var previewLabel: UILabel?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -89,6 +91,7 @@ class KeyboardViewController: UIInputViewController {
     // MARK: - Key definitions
 
     private func rebuild() {
+        hidePreview()
         for b in buttons { b.removeFromSuperview() }
         buttons = []
         keys = []
@@ -183,6 +186,7 @@ class KeyboardViewController: UIInputViewController {
             b.tag = buttons.count
             // Ungli lagte hi drop — touch-up ka wait nahi, zero delay.
             b.addTarget(self, action: #selector(keyDown(_:)), for: .touchDown)
+            b.addTarget(self, action: #selector(keyUp(_:)), for: [.touchUpInside, .touchUpOutside, .touchCancel])
             view.addSubview(b)
             buttons.append(b)
         }
@@ -324,9 +328,52 @@ class KeyboardViewController: UIInputViewController {
 
     // MARK: - Actions
 
+    @objc private func keyUp(_ sender: UIButton) {
+        hidePreview()
+    }
+
+    private func showPreview(for sender: UIButton, title: String) {
+        hidePreview()
+        let pw = max(52, sender.frame.width * 1.55)
+        let ph: CGFloat = 66
+        var x = sender.frame.midX - pw / 2
+        x = min(max(2, x), max(2, view.bounds.width - pw - 2))
+        let y = max(0, sender.frame.minY - ph - 2)
+        let bubble = UIView(frame: CGRect(x: x, y: y, width: pw, height: ph))
+        bubble.backgroundColor = UIColor(red: 0.32, green: 0.32, blue: 0.34, alpha: 0.97)
+        bubble.layer.cornerRadius = 13
+        bubble.layer.shadowColor = UIColor.black.cgColor
+        bubble.layer.shadowOpacity = 0.45
+        bubble.layer.shadowRadius = 6
+        bubble.layer.shadowOffset = CGSize(width: 0, height: 2)
+        bubble.isUserInteractionEnabled = false
+        let lab = UILabel(frame: bubble.bounds)
+        lab.text = title
+        lab.textColor = UIColor.white
+        lab.font = UIFont.systemFont(ofSize: 38)
+        lab.textAlignment = .center
+        lab.isUserInteractionEnabled = false
+        bubble.addSubview(lab)
+        view.addSubview(bubble)
+        view.bringSubviewToFront(bubble)
+        previewView = bubble
+        previewLabel = lab
+    }
+
+    private func hidePreview() {
+        previewView?.removeFromSuperview()
+        previewView = nil
+        previewLabel = nil
+    }
+
     @objc private func keyDown(_ sender: UIButton) {
         guard sender.tag >= 0, sender.tag < keys.count else { return }
-        let action = keys[sender.tag].action
+        let key = keys[sender.tag]
+        let action = key.action
+        // iPhone jaisa bara letter popup, sirf character keys par.
+        if action.count == 1 {
+            showPreview(for: sender, title: key.title)
+        }
         switch action {
         case "DEL":
             textDocumentProxy.deleteBackward()
