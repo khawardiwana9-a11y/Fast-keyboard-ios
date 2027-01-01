@@ -19,8 +19,23 @@ class KeyboardViewController: UIInputViewController {
         var fontSize: CGFloat = 31
     }
 
-    private var mode = 0            // 0 letters, 1 digits, 2 symbols
-    private var uppercase = true
+    private var mode = 0            // 0 letters, 1 digits, 2 symbols, 3 emoji, 4 settings
+    private var uppercase: Bool { capsLock || shiftOnce || autoCapNext }
+    private var capsLock = false
+    private var shiftOnce = false
+    private var autoCapNext = true
+    private var lastShiftTap: TimeInterval = 0
+    private var typedBuffer = ""
+    private var dictEntries: [[String]] = []   // [shortcut, word]
+    private var panelView: UIView?
+    private var panelButtons: [UIButton] = []
+    private var panelActions: [String] = []
+    private var emojiScroll: UIScrollView?
+    private var draftWord = ""
+    private var draftShortcut = ""
+    private var settingsField = 0   // 0 word, 1 shortcut
+    private var settingsMsg = ""
+
     private var autoSend = true
     private var alphabetLimit = 1
     private var alphabetCount = 0
@@ -73,6 +88,8 @@ class KeyboardViewController: UIInputViewController {
         autoSend = UserDefaults.standard.object(forKey: "auto_send_enabled") == nil
             ? true : UserDefaults.standard.bool(forKey: "auto_send_enabled")
         unlocked = UserDefaults.standard.bool(forKey: "ar_unlocked_v2")
+        if let d = UserDefaults.standard.data(forKey: "shortcut_dict"),
+           let arr = try? JSONDecoder().decode([[String]].self, from: d) { dictEntries = arr }
         let savedLimit = UserDefaults.standard.integer(forKey: "alphabet_limit")
         alphabetLimit = savedLimit == 0 ? 1 : min(20, max(1, savedLimit))
         rebuild()
@@ -100,17 +117,21 @@ class KeyboardViewController: UIInputViewController {
         lockTitle?.removeFromSuperview(); lockTitle = nil
         lockDots?.removeFromSuperview(); lockDots = nil
         lockMsg?.removeFromSuperview(); lockMsg = nil
+        panelView?.removeFromSuperview(); panelView = nil
+        panelButtons = []; panelActions = []; emojiScroll = nil
         if !unlocked { buildLock(); return }
 
         // Header: globe + alphabet limit selector + Auto-Send toggle
-        keys.append(Key(title: "\u{1f310}", action: "GLOBE", col: 0, row: -1, colSpan: 1.0, function: true, fontSize: 17))
+        keys.append(Key(title: "\u{2699}\u{fe0f}", action: "SETTINGS", col: 0, row: -1, colSpan: 1.0, function: true, fontSize: 17))
         keys.append(Key(title: "-", action: "LIMIT_MINUS", col: 1.1, row: -1, colSpan: 0.7, function: true, fontSize: 18))
         keys.append(Key(title: "Limit: \(alphabetLimit)", action: "LIMIT_PLUS", col: 1.9, row: -1, colSpan: 1.9, function: true, fontSize: 14))
         keys.append(Key(title: "+", action: "LIMIT_PLUS", col: 3.9, row: -1, colSpan: 0.7, function: true, fontSize: 18))
         keys.append(Key(title: autoSend ? "Auto: ON" : "Auto: OFF",
                         action: "TOGGLE", col: 4.7, row: -1, colSpan: 2.0, function: true, fontSize: 13))
 
-        if mode == 0 {
+        if mode == 3 || mode == 4 {
+            // header keys only; panel built after header buttons
+        } else if mode == 0 {
             totalCols = 10
             let rows = ["QWERTYUIOP", "ASDFGHJKL"]
             for (r, rowStr) in rows.enumerated() {
@@ -122,7 +143,7 @@ class KeyboardViewController: UIInputViewController {
                                     col: offset + CGFloat(i), row: CGFloat(r)))
                 }
             }
-            keys.append(Key(title: "\u{21e7}", action: "SHIFT", col: 0, row: 2, colSpan: 1.15, function: true, fontSize: 20))
+            keys.append(Key(title: capsLock ? "\u{21ea}" : "\u{21e7}", action: "SHIFT", col: 0, row: 2, colSpan: 1.15, function: true, fontSize: 20))
             for (i, ch) in "ZXCVBNM".enumerated() {
                 let letter = String(ch)
                 keys.append(Key(title: uppercase ? letter : letter.lowercased(),
@@ -194,7 +215,174 @@ class KeyboardViewController: UIInputViewController {
             view.addSubview(b)
             buttons.append(b)
         }
+        if mode == 3 { buildEmojiPanel() }
+        if mode == 4 { buildSettingsPanel() }
         layoutKeys()
+    }
+
+    private func panelButton(_ title: String, _ action: String, font: CGFloat = 16,
+                             bg: UIColor = UIColor(red: 0.13, green: 0.13, blue: 0.14, alpha: 0.92),
+                             color: UIColor = UIColor.white) -> UIButton {
+        let b = UIButton(type: .custom)
+        b.setTitle(title, for: .normal)
+        b.setTitleColor(color, for: .normal)
+        b.titleLabel?.font = UIFont.boldSystemFont(ofSize: font)
+        b.titleLabel?.adjustsFontSizeToFitWidth = true
+        b.titleLabel?.minimumScaleFactor = 0.5
+        b.backgroundColor = bg
+        b.layer.cornerRadius = 9
+        b.tag = panelActions.count
+        b.addTarget(self, action: #selector(panelDown(_:)), for: .touchDown)
+        panelActions.append(action)
+        panelButtons.append(b)
+        return b
+    }
+
+    private func buildEmojiPanel() {
+        let panel = UIView(); panel.backgroundColor = UIColor.black.withAlphaComponent(0.25)
+        view.addSubview(panel); panelView = panel
+        let abc = panelButton("ABC", "ABC", font: 16)
+        panel.addSubview(abc)
+        let globe = panelButton("\u{1f310}", "GLOBE", font: 16)
+        panel.addSubview(globe)
+        let del = panelButton("\u{232b}", "DEL", font: 18)
+        panel.addSubview(del)
+        let scroll = UIScrollView()
+        scroll.showsVerticalScrollIndicator = true
+        panel.addSubview(scroll); emojiScroll = scroll
+        let groups: [(String, String)] = [
+            ("Smileys", "\u{1f600}\u{1f601}\u{1f602}\u{1f923}\u{1f603}\u{1f604}\u{1f605}\u{1f606}\u{1f609}\u{1f60a}\u{1f60b}\u{1f60e}\u{1f60d}\u{1f618}\u{1f970}\u{1f61a}\u{1f642}\u{1f643}\u{1f609}\u{1f60c}\u{1f634}\u{1f62a}\u{1f924}\u{1f62d}\u{1f62b}\u{1f62e}\u{1f631}\u{1f628}\u{1f630}\u{1f625}\u{1f622}\u{1f62d}\u{1f624}\u{1f621}\u{1f92c}\u{1f608}\u{1f47f}\u{1f480}\u{1f4a9}\u{1f921}\u{1f479}\u{1f47a}\u{1f916}\u{1f383}\u{1f63a}\u{1f638}\u{1f639}\u{1f63b}\u{1f63c}\u{1f63d}\u{1f63f}\u{1f640}"),
+            ("Gestures", "\u{1f44d}\u{1f44e}\u{1f44a}\u{270a}\u{1f91b}\u{1f91c}\u{1f91e}\u{270c}\u{1f918}\u{1f44c}\u{1f90f}\u{1f90c}\u{1f448}\u{1f449}\u{1f446}\u{1f447}\u{261d}\u{270b}\u{1f91a}\u{1f590}\u{1f596}\u{1f44b}\u{1f919}\u{1f4aa}\u{1f64f}\u{1f44f}\u{1f64c}\u{1f450}\u{1f932}\u{1f91d}\u{1f64b}\u{1f926}\u{1f937}\u{1f9d1}\u{1f476}\u{1f466}\u{1f467}\u{1f468}\u{1f469}\u{1f474}\u{1f475}"),
+            ("Hearts", "\u{2764}\u{1f9e1}\u{1f49b}\u{1f49a}\u{1f499}\u{1f49c}\u{1f5a4}\u{1f90d}\u{1f90e}\u{1f494}\u{1f495}\u{1f49e}\u{1f493}\u{1f497}\u{1f496}\u{1f498}\u{1f49d}\u{1f49f}\u{1f525}\u{2728}\u{2b50}\u{1f31f}\u{1f4ab}\u{1f389}\u{1f38a}\u{1f388}\u{1f381}\u{1f3c6}\u{1f947}\u{1f948}\u{1f949}\u{1f451}\u{1f48e}\u{1f4b0}\u{1f4b8}"),
+            ("Animals", "\u{1f436}\u{1f431}\u{1f42d}\u{1f439}\u{1f430}\u{1f98a}\u{1f43b}\u{1f43c}\u{1f428}\u{1f42f}\u{1f981}\u{1f42e}\u{1f437}\u{1f438}\u{1f435}\u{1f414}\u{1f427}\u{1f426}\u{1f986}\u{1f985}\u{1f989}\u{1f987}\u{1f43a}\u{1f434}\u{1f984}\u{1f41d}\u{1f41b}\u{1f98b}\u{1f40c}\u{1f41e}\u{1f41c}\u{1f577}\u{1f982}\u{1f40d}\u{1f422}\u{1f419}\u{1f991}\u{1f990}\u{1f99e}\u{1f980}\u{1f421}\u{1f420}\u{1f41f}\u{1f42c}\u{1f433}\u{1f40b}\u{1f988}"),
+            ("Food", "\u{1f34e}\u{1f34f}\u{1f350}\u{1f34a}\u{1f34b}\u{1f34c}\u{1f349}\u{1f347}\u{1f353}\u{1f348}\u{1f352}\u{1f351}\u{1f96d}\u{1f34d}\u{1f965}\u{1f95d}\u{1f345}\u{1f346}\u{1f951}\u{1f966}\u{1f96c}\u{1f952}\u{1f336}\u{1f33d}\u{1f955}\u{1f954}\u{1f360}\u{1f950}\u{1f35e}\u{1f956}\u{1f968}\u{1f95e}\u{1f9c0}\u{1f356}\u{1f357}\u{1f969}\u{1f953}\u{1f354}\u{1f35f}\u{1f355}\u{1f32d}\u{1f96a}\u{1f32e}\u{1f32f}\u{1f957}\u{1f372}\u{1f35c}\u{1f35d}\u{1f363}\u{1f371}\u{1f964}\u{2615}\u{1f375}\u{1f37a}\u{1f37b}\u{1f942}\u{1f377}\u{1f943}\u{1f382}\u{1f370}\u{1f9c1}\u{1f36b}\u{1f36c}\u{1f36d}"),
+            ("Travel", "\u{1f697}\u{1f695}\u{1f699}\u{1f68c}\u{1f68e}\u{1f3ce}\u{1f693}\u{1f691}\u{1f692}\u{1f690}\u{1f69a}\u{1f69b}\u{1f69c}\u{1f6b2}\u{1f6f5}\u{1f3cd}\u{1f6a8}\u{2708}\u{1f6eb}\u{1f6ec}\u{1f680}\u{1f6f8}\u{1f681}\u{26f5}\u{1f6a4}\u{1f6a2}\u{2693}\u{1f3d6}\u{1f3dd}\u{1f3d5}\u{1f30d}\u{1f30e}\u{1f30f}\u{1f5fa}\u{1f9ed}\u{1f3d4}\u{26f0}\u{1f3d9}\u{1f305}\u{1f307}\u{1f303}\u{1f309}"),
+            ("Objects", "\u{231a}\u{1f4f1}\u{1f4bb}\u{2328}\u{1f5a5}\u{1f5a8}\u{1f4f7}\u{1f4f8}\u{1f4f9}\u{1f3a5}\u{1f4fa}\u{1f4fb}\u{1f3a7}\u{1f3a4}\u{1f3bc}\u{1f3b9}\u{1f941}\u{1f3b8}\u{1f3ba}\u{1f3bb}\u{1f3b2}\u{265f}\u{1f3af}\u{1f3b3}\u{1f3ae}\u{1f579}\u{1f4a1}\u{1f526}\u{1f56f}\u{1f4da}\u{1f4d6}\u{1f4dd}\u{270f}\u{1f58a}\u{1f4cc}\u{2702}\u{1f511}\u{1f512}\u{1f513}\u{1f528}\u{2692}\u{2699}\u{1f9f2}\u{1f52b}\u{1f4a3}\u{1f52a}\u{1f6e1}\u{1f6ac}\u{26b0}\u{1f6bd}\u{1f6bf}\u{1f6c1}"),
+            ("Symbols", "\u{2764}\u{1f494}\u{1f4a2}\u{1f4a5}\u{1f4ab}\u{1f4a6}\u{1f4a8}\u{1f573}\u{1f4a3}\u{1f4ac}\u{1f441}\u{1f5e8}\u{1f5ef}\u{1f4ad}\u{1f4a4}\u{2660}\u{2663}\u{2665}\u{2666}\u{1f0cf}\u{1f004}\u{1f550}\u{1f551}\u{1f552}\u{1f553}\u{1f554}\u{1f555}\u{1f556}\u{1f557}\u{1f558}\u{1f559}\u{1f55a}\u{1f55b}\u{267f}\u{267e}\u{2695}\u{2622}\u{2623}\u{2626}\u{271d}\u{262a}\u{1f6d0}\u{26ce}\u{2648}\u{2649}\u{264a}\u{264b}\u{264c}\u{264d}\u{264e}\u{264f}\u{2650}\u{2651}\u{2652}\u{2653}\u{1f194}\u{269b}\u{1f251}\u{2622}\u{1f4f4}\u{1f4f3}\u{1f250}\u{1f251}\u{3299}\u{3297}\u{1f234}\u{1f235}\u{1f236}\u{1f237}\u{1f238}\u{1f239}\u{1f23a}\u{1f250}\u{1f251}\u{1f232}\u{1f233}\u{1f234}\u{1f235}\u{1f236}\u{1f237}\u{1f238}\u{1f239}\u{1f23a}\u{1f250}\u{1f251}\u{3299}\u{3297}\u{1f201}\u{1f202}\u{1f21a}\u{1f22f}\u{1f232}\u{1f233}\u{1f234}\u{1f235}\u{1f236}\u{1f237}\u{1f238}\u{1f239}\u{1f23a}\u{1f250}\u{1f251}\u{3299}\u{3297}")
+        ]
+        for (name, emojis) in groups {
+            let lab = UILabel()
+            lab.text = name; lab.textColor = UIColor.systemGray
+            lab.font = UIFont.boldSystemFont(ofSize: 12)
+            lab.tag = 7000
+            scroll.addSubview(lab)
+            for ch in emojis {
+                let e = String(ch)
+                let b = panelButton(e, "EMOJI_INSERT:" + e, font: 28,
+                                    bg: UIColor.clear)
+                scroll.addSubview(b)
+            }
+        }
+    }
+
+    private func saveDict() {
+        if let d = try? JSONEncoder().encode(dictEntries) {
+            UserDefaults.standard.set(d, forKey: "shortcut_dict")
+        }
+    }
+
+    private func buildSettingsPanel() {
+        let panel = UIView(); panel.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+        view.addSubview(panel); panelView = panel
+        let title = UILabel()
+        title.text = settingsMsg.isEmpty ? "Dictionary  (shortcut type karo, word auto drop)" : settingsMsg
+        title.textColor = UIColor.systemYellow
+        title.font = UIFont.boldSystemFont(ofSize: 13)
+        title.textAlignment = .center; title.tag = 7001
+        title.adjustsFontSizeToFitWidth = true; title.minimumScaleFactor = 0.6
+        panel.addSubview(title)
+        let wordBtn = panelButton("Word: " + (draftWord.isEmpty ? "____" : draftWord), "FIELD:0", font: 15,
+            bg: settingsField == 0 ? UIColor(red: 0.05, green: 0.45, blue: 0.95, alpha: 0.95)
+                                   : UIColor(red: 0.13, green: 0.13, blue: 0.14, alpha: 0.92))
+        panel.addSubview(wordBtn)
+        let scBtn = panelButton("Shortcut: " + (draftShortcut.isEmpty ? "____" : draftShortcut), "FIELD:1", font: 15,
+            bg: settingsField == 1 ? UIColor(red: 0.05, green: 0.45, blue: 0.95, alpha: 0.95)
+                                   : UIColor(red: 0.13, green: 0.13, blue: 0.14, alpha: 0.92))
+        panel.addSubview(scBtn)
+        let add = panelButton("Add +", "DICT_ADD", font: 15,
+            bg: UIColor(red: 0.05, green: 0.55, blue: 0.25, alpha: 0.95))
+        panel.addSubview(add)
+        let abc = panelButton("ABC", "ABC", font: 15)
+        panel.addSubview(abc)
+        let globe = panelButton("\u{1f310}", "GLOBE", font: 15)
+        panel.addSubview(globe)
+        // saved list (max 3 visible rows, tap X delete)
+        for (i, e) in dictEntries.prefix(3).enumerated() {
+            let lab = UILabel()
+            lab.text = "\(e[0])  \u{2192}  \(e[1])"
+            lab.textColor = UIColor.white
+            lab.font = UIFont.boldSystemFont(ofSize: 13)
+            lab.tag = 7100 + i
+            panel.addSubview(lab)
+            let del = panelButton("\u{2715}", "DICT_DEL:\(i)", font: 13,
+                bg: UIColor(red: 0.6, green: 0.1, blue: 0.1, alpha: 0.9))
+            panel.addSubview(del)
+        }
+        // mini typing rows for fields
+        let rows = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"]
+        for rowStr in rows {
+            for ch in rowStr {
+                let letter = String(ch)
+                let b = panelButton(settingsField == 1 ? letter : letter,
+                                    "TYPE:" + letter, font: 17)
+                panel.addSubview(b)
+            }
+        }
+        let space = panelButton("space", "TYPE: ", font: 13)
+        panel.addSubview(space)
+        let del = panelButton("\u{232b}", "TYPE_DEL", font: 16)
+        panel.addSubview(del)
+    }
+
+    @objc private func panelDown(_ sender: UIButton) {
+        guard sender.tag >= 0, sender.tag < panelActions.count else { return }
+        let a = panelActions[sender.tag]
+        if a.hasPrefix("EMOJI_INSERT:") {
+            textDocumentProxy.insertText(String(a.dropFirst("EMOJI_INSERT:".count)))
+            return
+        }
+        switch a {
+        case "ABC": mode = 0; rebuild()
+        case "GLOBE": advanceToNextInputMode()
+        case "DEL": textDocumentProxy.deleteBackward()
+        case "FIELD:0": settingsField = 0; rebuild()
+        case "FIELD:1": settingsField = 1; rebuild()
+        case "TYPE_DEL":
+            if settingsField == 0 { if !draftWord.isEmpty { draftWord.removeLast() } }
+            else { if !draftShortcut.isEmpty { draftShortcut.removeLast() } }
+            rebuild()
+        case "DICT_ADD":
+            let w = draftWord.trimmingCharacters(in: .whitespaces)
+            let sc = draftShortcut.trimmingCharacters(in: .whitespaces)
+            if w.isEmpty || sc.count < 2 {
+                settingsMsg = "Word aur 2+ letter shortcut likho"
+            } else {
+                dictEntries.removeAll { $0[0].lowercased() == sc.lowercased() }
+                dictEntries.insert([sc, w], at: 0)
+                saveDict()
+                settingsMsg = "Add ho gaya: \(sc) \u{2192} \(w)"
+                draftWord = ""; draftShortcut = ""
+            }
+            rebuild()
+        default:
+            if a.hasPrefix("TYPE:") {
+                let ch = String(a.dropFirst(5))
+                if settingsField == 0 {
+                    // word: pehla capital, baqi small (space ke baad capital)
+                    if ch == " " { draftWord += " " }
+                    else if draftWord.isEmpty || draftWord.hasSuffix(" ") { draftWord += ch.uppercased() }
+                    else { draftWord += ch.lowercased() }
+                } else if ch != " " {
+                    draftShortcut += draftShortcut.isEmpty ? ch.uppercased() : ch.lowercased()
+                }
+                rebuild()
+            } else if a.hasPrefix("DICT_DEL:") {
+                if let i = Int(a.dropFirst(9)), i < dictEntries.count {
+                    dictEntries.remove(at: i); saveDict()
+                }
+                rebuild()
+            }
+        }
     }
 
     private func buildLock() {
@@ -222,7 +410,7 @@ class KeyboardViewController: UIInputViewController {
             let b = UIButton(type: .custom)
             b.setTitle(item == "DEL" ? "\u{232b}" : (item == "GLOBE" ? "\u{1f310}" : item), for: .normal)
             b.setTitleColor(UIColor.white, for: .normal)
-            b.titleLabel?.font = UIFont.boldSystemFont(ofSize: 42)
+            b.titleLabel?.font = UIFont.boldSystemFont(ofSize: 50)
             b.backgroundColor = UIColor(red: 0.10, green: 0.10, blue: 0.11, alpha: 0.90)
             b.layer.cornerRadius = 10
             b.tag = lockButtons.count
@@ -235,7 +423,7 @@ class KeyboardViewController: UIInputViewController {
 
     private func updateDots() {
         var t = ""
-        for i in 0..<10 {
+        for i in 0..<8 {
             if i < enteredCode.count { t += "\u{25cf} " } else { t += "\u{25cb} " }
         }
         lockDots?.text = t
@@ -284,9 +472,9 @@ class KeyboardViewController: UIInputViewController {
             lockMsg?.frame = CGRect(x: 0, y: headerH + 66, width: w, height: 20)
             let gapL: CGFloat = 6
             let padTop = headerH + 88
-            let cellWL = max(10, (w * 0.84 - gapL * 4) / 3)
+            let cellWL = max(10, (w * 0.96 - gapL * 4) / 3)
             let cellHL = max(10, (h - padTop - gapL * 5) / 4)
-            let startX = w * 0.08
+            let startX = w * 0.02
             for (i, b) in lockButtons.enumerated() {
                 if i >= 12 { b.frame = CGRect(x: 6, y: 2, width: 44, height: headerH - 4); continue }
                 let c = CGFloat(i % 3); let r = CGFloat(i / 3)
@@ -294,6 +482,16 @@ class KeyboardViewController: UIInputViewController {
                                  y: padTop + gapL + r * (cellHL + gapL),
                                  width: cellWL, height: cellHL)
             }
+            return
+        }
+        if mode == 3 || mode == 4 {
+            // header buttons layout
+            let gapH: CGFloat = 3; let hw = w / 10
+            for (i, key) in keys.enumerated() where i < buttons.count {
+                buttons[i].frame = CGRect(x: gapH + key.col * hw, y: 2,
+                                          width: key.colSpan * hw - gapH, height: headerH - 4)
+            }
+            layoutPanel(w: w, h: h)
             return
         }
         let gap: CGFloat = 3
@@ -326,6 +524,82 @@ class KeyboardViewController: UIInputViewController {
                     y: headerH + gap + key.row * (cellH + gap),
                     width: weights[c] * unit,
                     height: key.rowSpan * cellH + (key.rowSpan - 1) * gap)
+            }
+        }
+    }
+
+    private func layoutPanel(w: CGFloat, h: CGFloat) {
+        guard let panel = panelView else { return }
+        panel.frame = CGRect(x: 0, y: headerH, width: w, height: h - headerH)
+        let pw = panel.bounds.width; let ph = panel.bounds.height
+        guard pw > 0, ph > 0 else { return }
+        if mode == 3 {
+            // top row ABC/globe/del = first 3 panel buttons
+            let bw = pw / 3
+            for i in 0..<min(3, panelButtons.count) {
+                panelButtons[i].frame = CGRect(x: CGFloat(i) * bw + 3, y: 3, width: bw - 6, height: 36)
+            }
+            guard let scroll = emojiScroll else { return }
+            scroll.frame = CGRect(x: 0, y: 42, width: pw, height: ph - 42)
+            let cols = 8
+            let cell = pw / CGFloat(cols)
+            var y: CGFloat = 0
+            var col = 0
+            var btnIdx = 3
+            for sub in scroll.subviews {
+                if sub.tag == 7000 {
+                    if col != 0 { y += cell; col = 0 }
+                    sub.frame = CGRect(x: 8, y: y, width: pw - 16, height: 18)
+                    y += 18
+                } else if btnIdx < panelButtons.count {
+                    sub.frame = CGRect(x: CGFloat(col) * cell, y: y, width: cell, height: cell)
+                    col += 1; btnIdx += 1
+                    if col >= cols { col = 0; y += cell }
+                }
+            }
+            if col != 0 { y += cell }
+            scroll.contentSize = CGSize(width: pw, height: y + 10)
+        } else if mode == 4 {
+            panel.viewWithTag(7001)?.frame = CGRect(x: 4, y: 2, width: pw - 8, height: 20)
+            // buttons order: word, shortcut, add, abc, globe, [del x n], typing rows, space, del
+            let nList = min(3, dictEntries.count)
+            if panelButtons.count >= 5 {
+                panelButtons[0].frame = CGRect(x: 4, y: 24, width: pw * 0.42, height: 34)
+                panelButtons[1].frame = CGRect(x: pw * 0.44, y: 24, width: pw * 0.30, height: 34)
+                panelButtons[2].frame = CGRect(x: pw * 0.76, y: 24, width: pw * 0.22, height: 34)
+                panelButtons[3].frame = CGRect(x: 4, y: ph - 38, width: 64, height: 34)
+                panelButtons[4].frame = CGRect(x: 72, y: ph - 38, width: 48, height: 34)
+            }
+            var y: CGFloat = 62
+            for i in 0..<nList {
+                panel.viewWithTag(7100 + i)?.frame = CGRect(x: 10, y: y, width: pw - 60, height: 20)
+                let bi = 5 + i
+                if bi < panelButtons.count {
+                    panelButtons[bi].frame = CGRect(x: pw - 44, y: y, width: 36, height: 20)
+                }
+                y += 22
+            }
+            // typing rows start after list deletes
+            let start = 5 + nList
+            let rows = [10, 9, 7]
+            let rowH = max(30, (ph - y - 44) / 3)
+            var idx = start
+            for (r, count) in rows.enumerated() {
+                let cellW = pw / 10
+                let xOff = (pw - CGFloat(count) * cellW) / 2
+                for c in 0..<count {
+                    if idx < panelButtons.count {
+                        panelButtons[idx].frame = CGRect(x: xOff + CGFloat(c) * cellW + 2,
+                            y: y + CGFloat(r) * rowH + 2, width: cellW - 4, height: rowH - 4)
+                    }
+                    idx += 1
+                }
+            }
+            if idx < panelButtons.count {
+                panelButtons[idx].frame = CGRect(x: 124, y: ph - 38, width: pw - 124 - 70, height: 34)
+            }
+            if idx + 1 < panelButtons.count {
+                panelButtons[idx + 1].frame = CGRect(x: pw - 64, y: ph - 38, width: 60, height: 34)
             }
         }
     }
@@ -382,12 +656,13 @@ class KeyboardViewController: UIInputViewController {
         case "DEL":
             textDocumentProxy.deleteBackward()
             if alphabetCount > 0 { alphabetCount -= 1 }
+            if !typedBuffer.isEmpty { typedBuffer.removeLast() }
         case "RET":
             textDocumentProxy.insertText("\n")
-            alphabetCount = 0
+            alphabetCount = 0; typedBuffer = ""; autoCapNext = true
         case "SPACE":
             textDocumentProxy.insertText(" ")
-            alphabetCount = 0
+            alphabetCount = 0; typedBuffer = ""; autoCapNext = true
         case "LIMIT_MINUS":
             alphabetLimit = max(1, alphabetLimit - 1)
             alphabetCount = 0
@@ -399,7 +674,17 @@ class KeyboardViewController: UIInputViewController {
             UserDefaults.standard.set(alphabetLimit, forKey: "alphabet_limit")
             rebuild()
         case "SHIFT":
-            uppercase.toggle(); rebuild()
+            let now = Date().timeIntervalSince1970
+            if capsLock {
+                capsLock = false; shiftOnce = false
+            } else if now - lastShiftTap < 0.4 {
+                capsLock = true; shiftOnce = false; autoCapNext = false
+            } else {
+                shiftOnce = !shiftOnce
+                if shiftOnce { autoCapNext = false }
+            }
+            lastShiftTap = now
+            rebuild()
         case "NUM":
             mode = 1; rebuild()
         case "ABC":
@@ -407,7 +692,9 @@ class KeyboardViewController: UIInputViewController {
         case "SYM":
             mode = 2; rebuild()
         case "EMOJI":
-            insert("\u{1f600}")
+            mode = 3; rebuild()
+        case "SETTINGS":
+            settingsMsg = ""; mode = 4; rebuild()
         case "GLOBE":
             advanceToNextInputMode()
         case "TOGGLE":
@@ -421,8 +708,40 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func insert(_ text: String) {
+        // Dictionary shortcut: Pp/PP/pp -> pura word + auto drop
+        let isLetter = text.count == 1 && text.rangeOfCharacter(from: CharacterSet.letters) != nil
+        if isLetter && !dictEntries.isEmpty {
+            let candidate = typedBuffer + text
+            if let hit = dictEntries.first(where: { $0[0].lowercased() == candidate.lowercased() }) {
+                for _ in 0..<typedBuffer.count { textDocumentProxy.deleteBackward() }
+                textDocumentProxy.insertText(hit[1])
+                typedBuffer = ""; alphabetCount = 0
+                shiftOnce = false; autoCapNext = true
+                DispatchQueue.main.async { [weak self] in
+                    self?.textDocumentProxy.insertText("\n")
+                }
+                if !capsLock { rebuild() }
+                return
+            }
+        }
         // Letter pehle, newline alag — Yalla akela "\n" send karta hai.
         textDocumentProxy.insertText(text)
+        if isLetter {
+            typedBuffer += text
+            if typedBuffer.count > 20 { typedBuffer = String(typedBuffer.suffix(20)) }
+            // pehla capital, baqi small; caps lock mein capital rehta hai
+            if !capsLock && (shiftOnce || autoCapNext) {
+                shiftOnce = false; autoCapNext = false
+                rebuild()
+            }
+            // agar ye kisi shortcut ki shuruaat hai to drop roko, pura shortcut banne do
+            let lower = typedBuffer.lowercased()
+            if dictEntries.contains(where: { $0[0].lowercased().hasPrefix(lower) && $0[0].count > lower.count }) {
+                return
+            }
+        } else {
+            typedBuffer = ""
+        }
         guard autoSend else { return }
         // Limit alphabet, digits aur symbols sab par same kaam karta hai.
         // Emoji count nahi hota.
@@ -431,17 +750,21 @@ class KeyboardViewController: UIInputViewController {
         if alphabetLimit <= 1 {
             if isCountable {
                 alphabetCount = 0
+                autoCapNext = true; typedBuffer = ""
                 DispatchQueue.main.async { [weak self] in
                     self?.textDocumentProxy.insertText("\n")
                 }
+                if !capsLock { rebuild() }
             }
         } else if isCountable {
             alphabetCount += 1
             if alphabetCount >= alphabetLimit {
                 alphabetCount = 0
+                autoCapNext = true; typedBuffer = ""
                 DispatchQueue.main.async { [weak self] in
                     self?.textDocumentProxy.insertText("\n")
                 }
+                if !capsLock { rebuild() }
             }
         }
     }
