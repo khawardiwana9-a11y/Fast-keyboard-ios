@@ -63,6 +63,8 @@ class KeyboardViewController: UIInputViewController {
     private var suggestButtons: [UIButton] = []
     private var suggestWords: [String] = []
     private var pendingSpace = false
+    private var deleteTimer: Timer?
+    private var deleteDelayTimer: Timer?
     private var cursorMode = false
     private var cursorStartX: CGFloat = 0
     private var cursorMoved = 0
@@ -73,9 +75,10 @@ class KeyboardViewController: UIInputViewController {
         view.backgroundColor = UIColor.black
         // Background picture lazily + guarded: agar image fail ho to bhi keyboard khulega.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-            guard let self = self, self.bgView == nil, self.view.bounds.width > 0,
-                  let data = Data(base64Encoded: BgImage.base64, options: .ignoreUnknownCharacters),
-                  data.count > 0, let img = UIImage(data: data) else { return }
+            guard let self = self, self.bgView == nil, self.view.bounds.width > 0 else { return }
+            let custom = self.shared.data(forKey: "bg_image_data") ?? UserDefaults.standard.data(forKey: "bg_image_data")
+            let data = custom ?? Data(base64Encoded: BgImage.base64, options: .ignoreUnknownCharacters)
+            guard let data = data, data.count > 0, let img = UIImage(data: data) else { return }
             let iv = UIImageView(image: img)
             iv.contentMode = .scaleAspectFill
             iv.clipsToBounds = true
@@ -122,11 +125,51 @@ class KeyboardViewController: UIInputViewController {
         if let entries = obj["entries"] as? [[String]] {
             dictEntries = entries; saveDict()
         }
+        if let bgB64 = obj["bg"] as? String, let bgData = Data(base64Encoded: bgB64), let img = UIImage(data: bgData) {
+            shared.set(bgData, forKey: "bg_image_data")
+            UserDefaults.standard.set(bgData, forKey: "bg_image_data")
+            if let iv = bgView { iv.image = img }
+            else {
+                let iv = UIImageView(image: img)
+                iv.contentMode = .scaleAspectFill; iv.clipsToBounds = true; iv.alpha = 0.85
+                iv.frame = view.bounds
+                view.insertSubview(iv, at: 0); bgView = iv
+            }
+        }
         if let vib = obj["vibrate"] as? Int {
             vibrateLevel = min(100, max(0, vib))
             shared.set(vibrateLevel, forKey: "vibrate_level")
             UserDefaults.standard.set(vibrateLevel, forKey: "vibrate_level")
         }
+    }
+
+    // Quick drop: letter pehle, phir newline ALAG async choti delay se,
+    // taake Yalla usay send samjhe, text mein neeche wali line na bane.
+    private func sendNewline() {
+        autoCapNext = true; typedBuffer = ""; alphabetCount = 0
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
+            self?.textDocumentProxy.insertText("\n")
+        }
+        if !capsLock { rebuild() }
+    }
+    private func startDeleteRepeat() {
+        stopDeleteRepeat()
+        deleteDelayTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { [weak self] _ in
+            guard let self = self else { return }
+            self.deleteTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in
+                guard let self = self else { return }
+                self.textDocumentProxy.deleteBackward()
+                if !self.typedBuffer.isEmpty { self.typedBuffer.removeLast() }
+                self.checkAutoCap()
+            }
+        }
+    }
+    private func stopDeleteRepeat() {
+        deleteTimer?.invalidate(); deleteTimer = nil
+        deleteDelayTimer?.invalidate(); deleteDelayTimer = nil
+        let wasUpper = uppercase
+        checkAutoCap()
+        if unlocked && uppercase != wasUpper && mode == 0 { rebuild() }
     }
     private func doVibrate() {
         guard vibrateLevel > 0 else { return }
@@ -141,6 +184,8 @@ class KeyboardViewController: UIInputViewController {
         importClipboardSync()
         if let d = shared.data(forKey: "shortcut_dict"),
            let arr = try? JSONDecoder().decode([[String]].self, from: d) { dictEntries = arr }
+        // Dobara likhna shuru: pehla letter hamesha capital
+        if !capsLock { shiftOnce = false; autoCapNext = true }
         checkAutoCap()
         if unlocked { rebuild() }
         if !heightSet {
@@ -351,6 +396,12 @@ class KeyboardViewController: UIInputViewController {
             UserDefaults.standard.set(d, forKey: "shortcut_dict")
         }
     }
+    override func textDidChange(_ textInput: UITextInput?) {
+        super.textDidChange(textInput)
+        let wasUpper = uppercase
+        checkAutoCap()
+        if unlocked && uppercase != wasUpper && mode == 0 { rebuild() }
+    }
     private func checkAutoCap() {
         let before = textDocumentProxy.documentContextBeforeInput ?? ""
         let trimmed = before.trimmingCharacters(in: .whitespaces)
@@ -393,9 +444,7 @@ class KeyboardViewController: UIInputViewController {
         for _ in 0..<typedBuffer.count { textDocumentProxy.deleteBackward() }
         textDocumentProxy.insertText(w)
         typedBuffer = ""; alphabetCount = 0; shiftOnce = false; autoCapNext = true
-        if autoSend {
-            DispatchQueue.main.async { [weak self] in self?.textDocumentProxy.insertText("\n") }
-        } else { textDocumentProxy.insertText(" ") }
+        if autoSend { sendNewline() } else { textDocumentProxy.insertText(" ") }
         rebuild()
     }
 
@@ -755,6 +804,7 @@ class KeyboardViewController: UIInputViewController {
 
     @objc private func keyUp(_ sender: UIButton) {
         hidePreview()
+        stopDeleteRepeat()
         if pendingSpace && !cursorMode {
             pendingSpace = false
             textDocumentProxy.insertText(" ")
@@ -836,6 +886,7 @@ class KeyboardViewController: UIInputViewController {
         case "DEL":
             let wasUpper = uppercase
             textDocumentProxy.deleteBackward()
+            startDeleteRepeat()
             if alphabetCount > 0 { alphabetCount -= 1 }
             if !typedBuffer.isEmpty { typedBuffer.removeLast() }
             punctCycle = 0
@@ -950,9 +1001,8 @@ class KeyboardViewController: UIInputViewController {
                 for _ in 0..<typedBuffer.count { textDocumentProxy.deleteBackward() }
                 textDocumentProxy.insertText(hit[1])
                 typedBuffer = ""; alphabetCount = 0
-                shiftOnce = false; autoCapNext = true
-                textDocumentProxy.insertText("\n")
-                if !capsLock { rebuild() }
+                shiftOnce = false
+                sendNewline()
                 return
             }
         }
@@ -982,20 +1032,10 @@ class KeyboardViewController: UIInputViewController {
         let countable = CharacterSet.alphanumerics.union(CharacterSet.punctuationCharacters).union(CharacterSet.symbols)
         let isCountable = text.count == 1 && text.rangeOfCharacter(from: countable) != nil
         if alphabetLimit <= 1 {
-            if isCountable {
-                alphabetCount = 0
-                autoCapNext = true; typedBuffer = ""
-                textDocumentProxy.insertText("\n")
-                if !capsLock { rebuild() }
-            }
+            if isCountable { sendNewline() }
         } else if isCountable {
             alphabetCount += 1
-            if alphabetCount >= alphabetLimit {
-                alphabetCount = 0
-                autoCapNext = true; typedBuffer = ""
-                textDocumentProxy.insertText("\n")
-                if !capsLock { rebuild() }
-            }
+            if alphabetCount >= alphabetLimit { sendNewline() }
         }
     }
 }

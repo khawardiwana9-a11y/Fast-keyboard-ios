@@ -10,10 +10,44 @@ func syncToKeyboard() {
     let dictData = d.data(forKey: "shortcut_dict") ?? UserDefaults.standard.data(forKey: "shortcut_dict") ?? Data("[]".utf8)
     let entries = (try? JSONDecoder().decode([[String]].self, from: dictData)) ?? []
     let vib = d.object(forKey: "vibrate_level") == nil ? 50 : d.integer(forKey: "vibrate_level")
-    let payload: [String: Any] = ["entries": entries, "vibrate": vib]
+    var payload: [String: Any] = ["entries": entries, "vibrate": vib]
+    if let bg = d.data(forKey: "bg_image_data") ?? UserDefaults.standard.data(forKey: "bg_image_data") {
+        payload["bg"] = bg.base64EncodedString()
+    }
     if let jd = try? JSONSerialization.data(withJSONObject: payload) {
         UIPasteboard.general.string = "FKDICT1:" + jd.base64EncodedString()
     }
+}
+
+
+struct ImagePicker: UIViewControllerRepresentable {
+    var onPick: (UIImage) -> Void
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let c = UIImagePickerController()
+        c.sourceType = .photoLibrary
+        c.delegate = context.coordinator
+        return c
+    }
+    func updateUIViewController(_ vc: UIImagePickerController, context: Context) {}
+    func makeCoordinator() -> Coord { Coord(onPick: onPick) }
+    class Coord: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        var onPick: (UIImage) -> Void
+        init(onPick: @escaping (UIImage) -> Void) { self.onPick = onPick }
+        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            if let img = info[.originalImage] as? UIImage { onPick(img) }
+            picker.dismiss(animated: true)
+        }
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { picker.dismiss(animated: true) }
+    }
+}
+
+func compressedJPEG(_ img: UIImage) -> Data? {
+    let maxSide: CGFloat = 800
+    let scale = min(1, maxSide / max(img.size.width, img.size.height))
+    let size = CGSize(width: img.size.width * scale, height: img.size.height * scale)
+    let r = UIGraphicsImageRenderer(size: size)
+    let small = r.image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
+    return small.jpegData(compressionQuality: 0.6)
 }
 
 @main
@@ -86,6 +120,13 @@ struct ContentView: View {
     @State private var codeInput: String = ""
     @State private var wrong: Bool = false
     @State private var showDict = false
+    @State private var showPicker = false
+    @State private var bgImage: UIImage? = {
+        if let d = sharedDefaults().data(forKey: "bg_image_data") ?? UserDefaults.standard.data(forKey: "bg_image_data") {
+            return UIImage(data: d)
+        }
+        return nil
+    }()
     @State private var vibrate: Double = {
         let d = sharedDefaults()
         return d.object(forKey: "vibrate_level") == nil ? 50 : Double(d.integer(forKey: "vibrate_level"))
@@ -98,9 +139,18 @@ struct ContentView: View {
                 DictionaryView()
             }
         } else {
+        ZStack {
+            if let bg = bgImage {
+                Image(uiImage: bg).resizable().scaledToFill().ignoresSafeArea()
+                Color.black.opacity(0.55).ignoresSafeArea()
+            }
+            VStack {
+                HStack { Spacer(); Text("\u{13029}𝐀𝐑\u{1302a}").font(.system(size: 22, weight: .bold)).foregroundColor(.white) }
+                Spacer()
+            }.padding()
         VStack(spacing: 20) {
             Text("Fast Keyboard").font(.largeTitle).bold()
-            Text("Version 3.0").foregroundColor(.secondary)
+            Text("Version 3.1").foregroundColor(.secondary)
             if !unlocked {
                 Text("Keyboard lock hai. Code daalo phir unlock hoga.").multilineTextAlignment(.center)
                 SecureField("Code", text: $codeInput)
@@ -130,6 +180,18 @@ struct ContentView: View {
                 Button("📖 Dictionary") { showDict = true }
                     .font(.system(size: 21, weight: .bold)).padding(.horizontal, 44).padding(.vertical, 14)
                     .background(Color.blue).foregroundColor(.white).cornerRadius(12)
+                Button("🖼 Gallery se picture lagao") { showPicker = true }
+                    .font(.system(size: 18, weight: .bold)).padding(.horizontal, 30).padding(.vertical, 12)
+                    .background(Color.purple).foregroundColor(.white).cornerRadius(12)
+                if bgImage != nil {
+                    Button("Picture hatao (purani wali)") {
+                        sharedDefaults().removeObject(forKey: "bg_image_data")
+                        UserDefaults.standard.removeObject(forKey: "bg_image_data")
+                        bgImage = nil
+                    }.foregroundColor(.red)
+                }
+                Text("Picture lagane ke baad keyboard ek dafa kholo, background lag jayega.")
+                    .font(.footnote).foregroundColor(.secondary).multilineTextAlignment(.center)
                 VStack {
                     Text("Vibrate: \(Int(vibrate))").bold()
                     Slider(value: $vibrate, in: 0...100, step: 1) { editing in
@@ -147,6 +209,17 @@ struct ContentView: View {
             }
             Spacer()
         }.padding()
+        }
+        .sheet(isPresented: $showPicker) {
+            ImagePicker { img in
+                if let data = compressedJPEG(img) {
+                    sharedDefaults().set(data, forKey: "bg_image_data")
+                    UserDefaults.standard.set(data, forKey: "bg_image_data")
+                    bgImage = UIImage(data: data)
+                    syncToKeyboard()
+                }
+            }
+        }
         }
     }
 }
