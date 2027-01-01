@@ -47,3 +47,4 @@ hai. Auto-Send ON ho to har letter/digit ke baad newline jata hai - jin
 apps mein return = send hai wahan chalega, Yalla mein Send khud dabana
 parega. Android APK mein ye Accessibility se ho jata hai.
 v2.9
+v3.1
