@@ -1,5 +1,6 @@
 import UIKit
 import AVFoundation
+import AudioToolbox
 
 // Fast Keyboard v1.3 — minimal bulletproof keyboard extension.
 // Frame-based layout only: no AutoLayout stacks, no SF Symbols,
@@ -50,7 +51,9 @@ class KeyboardViewController: UIInputViewController {
     private let headerH: CGFloat = 24
     private var vibrateLevel = 50
     private var soundLevel = 50
-    private var clickPlayer: AVAudioPlayer?
+    private var clickPlayers: [AVAudioPlayer] = []
+    private var clickIndex = 0
+    private var shortcutTimer: Timer?
     private let audioQueue = DispatchQueue(label: "fastkeyboard.click", qos: .userInteractive)
     private var heightSet = false
     private var bgView: UIImageView?
@@ -182,7 +185,7 @@ class KeyboardViewController: UIInputViewController {
         autoCapNext = true; manualLower = false; typedBuffer = ""; alphabetCount = 0
         // Pehla drop mukammal honay tak dusra letter type nahi hoga, queue mein rukega.
         dropping = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.012) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.006) { [weak self] in
             guard let self = self else { return }
             self.textDocumentProxy.insertText("\n")
             self.dropping = false
@@ -232,10 +235,10 @@ class KeyboardViewController: UIInputViewController {
             }
             hapticGen?.prepare()
         }
-        guard soundLevel > 0, clickPlayer == nil else { return }
+        guard soundLevel > 0, clickPlayers.isEmpty else { return }
         // Keyboard extension mein sound ke liye audio session lazmi hai,
         // warna player chup chaap kuch nahi bajata.
-        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+        try? AVAudioSession.sharedInstance().setCategory(.playback, options: [.mixWithOthers])
         try? AVAudioSession.sharedInstance().setActive(true)
         do {
             // iPhone keyboard jaisi choti si "tick": bohat short noise
@@ -261,26 +264,39 @@ class KeyboardViewController: UIInputViewController {
                 let v = Int16(max(-1, min(1, hp * env * 0.8 + body)) * 26000)
                 le16(UInt16(bitPattern: v))
             }
-            clickPlayer = try? AVAudioPlayer(data: data)
-            clickPlayer?.prepareToPlay()
+            // 4 players ka pool: har key par alag player, reset ka wait nahi,
+            // sound instant bajta hai tez typing par bhi.
+            for _ in 0..<4 {
+                if let pl = try? AVAudioPlayer(data: data) {
+                    pl.prepareToPlay(); clickPlayers.append(pl)
+                }
+            }
         }
     }
     private func keyFeedback(_ text: String) {
         guard text.count == 1 else { return }
-        // Insert/drop ho chuka hai; feedback foran, lekin halka sa kaam hai
-        // is liye typing delay nahi aata. Level 10 par bhi mehsoos/sunai de,
-        // is liye volume/intensity seedhi line ki bajaye sqrt curve par hai.
-        if vibrateLevel > 0 {
-            if hapticGen == nil { hapticGen = UIImpactFeedbackGenerator(style: .heavy) }
-            hapticGen?.impactOccurred(intensity: 0.3 + 0.7 * CGFloat(vibrateLevel) / 100.0)
-            hapticGen?.prepare()
-        }
-        if soundLevel > 0 {
-            if clickPlayer == nil { prepareFeedback() }
-            if let player = clickPlayer {
-                player.volume = Float(sqrt(Double(soundLevel) / 100.0))
-                if player.isPlaying { player.currentTime = 0 }
-                player.play()
+        // Feedback typing ko roke baghair: async queue par, insert/drop
+        // pehle ho jata hai, sound/vibrate usi pal peeche se instant.
+        let vib = vibrateLevel, snd = soundLevel
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            if vib > 0 {
+                // Keyboard extension mein impact generator aksar chup rehta
+                // hai; system haptic (1519 halka / 1520 tez) har haal mein
+                // mehsoos hota hai. Dono saath, mazboot vibrate.
+                AudioServicesPlaySystemSound(vib < 34 ? 1519 : 1520)
+                if self.hapticGen == nil { self.hapticGen = UIImpactFeedbackGenerator(style: .heavy) }
+                self.hapticGen?.impactOccurred(intensity: 0.3 + 0.7 * CGFloat(vib) / 100.0)
+                self.hapticGen?.prepare()
+            }
+            if snd > 0 {
+                if self.clickPlayers.isEmpty { self.prepareFeedback() }
+                if !self.clickPlayers.isEmpty {
+                    let player = self.clickPlayers[self.clickIndex % self.clickPlayers.count]
+                    self.clickIndex += 1
+                    player.volume = Float(sqrt(Double(snd) / 100.0))
+                    player.play()
+                }
             }
         }
     }
@@ -1097,6 +1113,7 @@ class KeyboardViewController: UIInputViewController {
         }
         switch action {
         case "DEL":
+            shortcutTimer?.invalidate(); shortcutTimer = nil
             let wasUpper = uppercase
             textDocumentProxy.deleteBackward()
             startDeleteRepeat()
@@ -1106,6 +1123,7 @@ class KeyboardViewController: UIInputViewController {
             checkAutoCap()
             if uppercase != wasUpper { rebuild() }
         case "RET":
+            shortcutTimer?.invalidate(); shortcutTimer = nil
             textDocumentProxy.insertText("\n")
             alphabetCount = 0; typedBuffer = ""; autoCapNext = true
         case "SPACE":
@@ -1209,11 +1227,28 @@ class KeyboardViewController: UIInputViewController {
 
     private func insert(_ text: String) {
         if dropping { pendingInserts.append(text); return }
+        // Pending shortcut letter rukaa hua hai aur naya letter us shortcut
+        // ko aage nahi barhata: pehle wala single drop karo, naya queue mein.
+        if shortcutTimer != nil {
+            let cand = (typedBuffer + text).lowercased()
+            let continues = dictEntries.contains(where: {
+                $0[0].lowercased() == cand ||
+                ($0[0].lowercased().hasPrefix(cand) && $0[0].count > cand.count)
+            })
+            if !continues {
+                shortcutTimer?.invalidate(); shortcutTimer = nil
+                sendNewline()
+                pendingInserts.append(text)
+                keyFeedback(text)
+                return
+            }
+        }
         // Dictionary shortcut: Pp/PP/pp -> pura word + auto drop
         let isLetter = text.count == 1 && text.rangeOfCharacter(from: CharacterSet.letters) != nil
         if isLetter && !dictEntries.isEmpty {
             let candidate = typedBuffer + text
             if let hit = dictEntries.first(where: { $0[0].lowercased() == candidate.lowercased() }) {
+                shortcutTimer?.invalidate(); shortcutTimer = nil
                 for _ in 0..<typedBuffer.count { textDocumentProxy.deleteBackward() }
                 textDocumentProxy.insertText(hit[1])
                 typedBuffer = ""; alphabetCount = 0
@@ -1238,6 +1273,23 @@ class KeyboardViewController: UIInputViewController {
             let lower = typedBuffer.lowercased()
             if dictEntries.contains(where: { $0[0].lowercased().hasPrefix(lower) && $0[0].count > lower.count }) {
                 if uppercase != wasUpper && mode == 0 { refreshLetterCase() }
+                // Shortcut ka pehla letter akela reh jaye to 0.35s baad
+                // single auto drop; dusra tap us se pehle aaye to pura word.
+                if autoSend {
+                    shortcutTimer?.invalidate()
+                    shortcutTimer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: false) { [weak self] _ in
+                        guard let self = self else { return }
+                        self.shortcutTimer = nil
+                        guard self.autoSend, !self.typedBuffer.isEmpty else { return }
+                        if self.alphabetLimit <= 1 {
+                            self.sendNewline()
+                        } else {
+                            self.alphabetCount += self.typedBuffer.count
+                            self.typedBuffer = ""
+                            if self.alphabetCount >= self.alphabetLimit { self.sendNewline() }
+                        }
+                    }
+                }
                 keyFeedback(text)
                 return
             }

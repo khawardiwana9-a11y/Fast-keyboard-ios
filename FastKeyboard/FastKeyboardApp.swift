@@ -287,7 +287,7 @@ struct ContentView: View {
             Text("\u{13029}𝐀𝐑\u{1302a}").font(.system(size: 22, weight: .bold)).foregroundColor(.white)
                 .frame(maxWidth: .infinity, alignment: .center)
             Text("Fast Keyboard").font(.largeTitle).bold()
-            Text("Version 3.7").foregroundColor(.secondary)
+            Text("Version 3.8").foregroundColor(.secondary)
             if !unlocked {
                 Text("Keyboard lock hai. Code daalo phir unlock hoga.").multilineTextAlignment(.center)
                 SecureField("Code", text: $codeInput)
