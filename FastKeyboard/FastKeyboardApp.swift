@@ -237,9 +237,10 @@ struct DictionaryView: View {
 }
 
 struct ContentView: View {
-    @State private var autoSend: Bool = {
+    @State private var autoMode: Int = {
         let d = sharedDefaults()
-        return d.object(forKey: "auto_send_enabled") == nil ? true : d.bool(forKey: "auto_send_enabled")
+        if d.object(forKey: "auto_mode") != nil { return min(2, max(0, d.integer(forKey: "auto_mode"))) }
+        return (d.object(forKey: "auto_send_enabled") == nil ? true : d.bool(forKey: "auto_send_enabled")) ? 0 : 1
     }()
     @State private var unlocked: Bool = sharedDefaults().bool(forKey: "ar_unlocked_v2") || UserDefaults.standard.bool(forKey: "ar_unlocked_v2")
     @State private var codeInput: String = ""
@@ -287,7 +288,7 @@ struct ContentView: View {
             Text("\u{13029}𝐀𝐑\u{1302a}").font(.system(size: 22, weight: .bold)).foregroundColor(.primary)
                 .frame(maxWidth: .infinity, alignment: .center)
             Text("Fast Keyboard").font(.largeTitle).bold().foregroundColor(.primary)
-            Text("Version 3.9").foregroundColor(Color.primary.opacity(0.72))
+            Text("Version 1.0").foregroundColor(Color.primary.opacity(0.72))
             if !unlocked {
                 Text("Keyboard lock hai. Code daalo phir unlock hoga.").multilineTextAlignment(.center)
                 SecureField("Code", text: $codeInput)
@@ -306,13 +307,20 @@ struct ContentView: View {
                 Text("Note: keyboard pehli dafa khulne par wahan bhi ek dafa code daalna hoga.")
                     .font(.footnote).foregroundColor(Color.primary.opacity(0.78)).multilineTextAlignment(.center)
             } else {
-                Toggle("Auto-Send", isOn: $autoSend).frame(maxWidth: .infinity, alignment: .center)
-                    .onChange(of: autoSend) { v in
-                        sharedDefaults().set(v, forKey: "auto_send_enabled")
-                        UserDefaults.standard.set(v, forKey: "auto_send_enabled")
+                Picker("Auto", selection: $autoMode) {
+                    Text("Alphabet").tag(0)
+                    Text("Shortcut").tag(1)
+                    Text("OFF").tag(2)
+                }.pickerStyle(.segmented).frame(maxWidth: .infinity, alignment: .center)
+                    .onChange(of: autoMode) { v in
+                        sharedDefaults().set(v, forKey: "auto_mode")
+                        UserDefaults.standard.set(v, forKey: "auto_mode")
+                        sharedDefaults().set(v == 0, forKey: "auto_send_enabled")
+                        UserDefaults.standard.set(v == 0, forKey: "auto_send_enabled")
                     }
-                Text(autoSend ? "ON: har letter/digit direct drop hoga, shortcut word OFF rahega."
-                              : "OFF: shortcut word ON rahega, Pp likhne par pura word drop hoga.")
+                Text(autoMode == 0 ? "Alphabet: har letter direct drop hoga, shortcut OFF rahega."
+                     : (autoMode == 1 ? "Shortcut: Pp likhne par pura word drop hoga, alphabet auto OFF rahega."
+                                      : "OFF: dono auto band, khud likh kar drop karne par hi jayega."))
                     .multilineTextAlignment(.center).foregroundColor(Color.primary.opacity(0.78))
                     .frame(maxWidth: .infinity, alignment: .center)
                 Button("📖 Dictionary") { showDict = true }

@@ -42,7 +42,10 @@ class KeyboardViewController: UIInputViewController {
     private var settingsField = 0   // 0 word, 1 shortcut
     private var settingsMsg = ""
 
-    private var autoSend = true
+    private var autoMode = 0   // 0 Alphabet, 1 Shortcut, 2 dono OFF (manual drop)
+    private var autoSend: Bool { autoMode == 0 }
+    private var autoTitle: String { autoMode == 0 ? "Auto: Alphabet" : (autoMode == 1 ? "Auto: Shortcut" : "Auto: OFF") }
+    private var autoColor: UIColor { autoMode == 0 ? UIColor.systemGreen : (autoMode == 1 ? UIColor.systemBlue : UIColor.systemGray) }
     private var alphabetLimit = 1
     private var alphabetCount = 0
     private var keys: [Key] = []
@@ -113,9 +116,14 @@ class KeyboardViewController: UIInputViewController {
         lab.isUserInteractionEnabled = false
         view.addSubview(lab)
         arLabel = lab
-        autoSend = shared.object(forKey: "auto_send_enabled") == nil
-            ? (UserDefaults.standard.object(forKey: "auto_send_enabled") == nil ? true : UserDefaults.standard.bool(forKey: "auto_send_enabled"))
-            : shared.bool(forKey: "auto_send_enabled")
+        if shared.object(forKey: "auto_mode") != nil { autoMode = min(2, max(0, shared.integer(forKey: "auto_mode"))) }
+        else if UserDefaults.standard.object(forKey: "auto_mode") != nil { autoMode = min(2, max(0, UserDefaults.standard.integer(forKey: "auto_mode"))) }
+        else {
+            let old = shared.object(forKey: "auto_send_enabled") == nil
+                ? (UserDefaults.standard.object(forKey: "auto_send_enabled") == nil ? true : UserDefaults.standard.bool(forKey: "auto_send_enabled"))
+                : shared.bool(forKey: "auto_send_enabled")
+            autoMode = old ? 0 : 1
+        }
         unlocked = shared.bool(forKey: "ar_unlocked_v2") || UserDefaults.standard.bool(forKey: "ar_unlocked_v2")
         if let d = shared.data(forKey: "shortcut_dict"),
            let arr = try? JSONDecoder().decode([[String]].self, from: d) { dictEntries = arr }
@@ -366,8 +374,8 @@ class KeyboardViewController: UIInputViewController {
         keys.append(Key(title: "-", action: "LIMIT_MINUS", col: 1.1, row: -1, colSpan: 0.7, function: true, fontSize: 14))
         keys.append(Key(title: "Limit: \(alphabetLimit)", action: "LIMIT_PLUS", col: 1.9, row: -1, colSpan: 1.9, function: true, fontSize: 11))
         keys.append(Key(title: "+", action: "LIMIT_PLUS", col: 3.9, row: -1, colSpan: 0.7, function: true, fontSize: 14))
-        keys.append(Key(title: autoSend ? "Auto: ON" : "Auto: OFF",
-                        action: "TOGGLE", col: 4.7, row: -1, colSpan: 2.0, function: true, fontSize: 11))
+        keys.append(Key(title: autoTitle,
+                        action: "TOGGLE", col: 4.7, row: -1, colSpan: 2.6, function: true, fontSize: 10))
 
         if mode == 3 || mode == 4 {
             // header keys only; panel built after header buttons
@@ -451,7 +459,7 @@ class KeyboardViewController: UIInputViewController {
             let b = UIButton(type: .custom)
             b.setTitle(key.title, for: .normal)
             b.setTitleColor(key.action == "RET" ? UIColor.white : key.action == "TOGGLE"
-                ? (autoSend ? UIColor.systemGreen : UIColor.systemGray)
+                ? autoColor
                 : (key.action.hasPrefix("LIMIT") ? (isDark ? UIColor.systemYellow : UIColor.systemOrange) : themeText),
                 for: .normal)
             b.titleLabel?.font = UIFont.boldSystemFont(ofSize: key.fontSize)
@@ -1117,10 +1125,11 @@ class KeyboardViewController: UIInputViewController {
         guard sender.tag >= 0, sender.tag < keys.count else { return }
         let key = keys[sender.tag]
         let action = key.action
-        // iPhone jaisa bara letter popup, sirf character keys par.
-        if action.count == 1 && action.rangeOfCharacter(from: CharacterSet.letters) != nil {
+        // Alphabet mode: letter show nahi, haath lagte hi direct drop.
+        // Popup sirf Shortcut/OFF mode mein, jahan type show hota hai.
+        if autoMode != 0 && action.count == 1 && action.rangeOfCharacter(from: CharacterSet.letters) != nil {
             showPreview(for: sender, title: key.title)
-        }
+        } else if autoMode == 0 { hidePreview() }
         switch action {
         case "DEL":
             shortcutTimer?.invalidate(); shortcutTimer = nil
@@ -1196,15 +1205,17 @@ class KeyboardViewController: UIInputViewController {
         case "GLOBE":
             advanceToNextInputMode()
         case "TOGGLE":
-            autoSend.toggle()
+            // 1 click Alphabet, 2 click Shortcut, 3 click dono OFF, phir wapas Alphabet.
+            autoMode = (autoMode + 1) % 3
             shortcutTimer?.invalidate(); shortcutTimer = nil; typedBuffer = ""
             alphabetCount = 0
+            shared.set(autoMode, forKey: "auto_mode"); UserDefaults.standard.set(autoMode, forKey: "auto_mode")
             shared.set(autoSend, forKey: "auto_send_enabled"); UserDefaults.standard.set(autoSend, forKey: "auto_send_enabled")
             // Sirf yehi button update karo, rebuild nahi — emoji keyboard
             // change nahi hoga, scroll wahi rahega jahan tha.
-            keys[sender.tag].title = autoSend ? "Auto: ON" : "Auto: OFF"
+            keys[sender.tag].title = autoTitle
             sender.setTitle(keys[sender.tag].title, for: .normal)
-            sender.setTitleColor(autoSend ? UIColor.systemGreen : UIColor.systemGray, for: .normal)
+            sender.setTitleColor(autoColor, for: .normal)
         default:
             insert(action)
         }
@@ -1241,7 +1252,7 @@ class KeyboardViewController: UIInputViewController {
         if dropping { pendingInserts.append(text); return }
         // Pending shortcut letter rukaa hua hai aur naya letter us shortcut
         // ko aage nahi barhata: pehle wala single drop karo, naya queue mein.
-        if !autoSend && shortcutTimer != nil {
+        if autoMode == 1 && shortcutTimer != nil {
             let cand = (typedBuffer + text).lowercased()
             let continues = dictEntries.contains(where: {
                 $0[0].lowercased() == cand ||
@@ -1257,7 +1268,7 @@ class KeyboardViewController: UIInputViewController {
         }
         // Dictionary shortcut: Pp/PP/pp -> pura word + auto drop
         let isLetter = text.count == 1 && text.rangeOfCharacter(from: CharacterSet.letters) != nil
-        if !autoSend && isLetter && !dictEntries.isEmpty {
+        if autoMode == 1 && isLetter && !dictEntries.isEmpty {
             let candidate = typedBuffer + text
             if let hit = dictEntries.first(where: { $0[0].lowercased() == candidate.lowercased() }) {
                 shortcutTimer?.invalidate(); shortcutTimer = nil
@@ -1283,7 +1294,7 @@ class KeyboardViewController: UIInputViewController {
             }
             // agar ye kisi shortcut ki shuruaat hai to drop roko, pura shortcut banne do
             let lower = typedBuffer.lowercased()
-            if !autoSend && dictEntries.contains(where: { $0[0].lowercased().hasPrefix(lower) && $0[0].count > lower.count }) {
+            if autoMode == 1 && dictEntries.contains(where: { $0[0].lowercased().hasPrefix(lower) && $0[0].count > lower.count }) {
                 if uppercase != wasUpper && mode == 0 { refreshLetterCase() }
                 // Shortcut ka pehla letter akela reh jaye to 0.35s baad
                 // single auto drop; dusra tap us se pehle aaye to pura word.
