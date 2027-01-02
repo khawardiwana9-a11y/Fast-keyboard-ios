@@ -459,7 +459,7 @@ class KeyboardViewController: UIInputViewController {
             b.titleLabel?.shadowOffset = CGSize(width: 0, height: 1)
             b.backgroundColor = key.action == "RET"
                 ? UIColor(red: 0.05, green: 0.45, blue: 0.95, alpha: 0.95)
-                : (key.function ? themeFunctionBg : themeKeyBg))
+                : (key.function ? themeFunctionBg : themeKeyBg)
             b.layer.cornerRadius = 9
             b.tag = buttons.count
             // Ungli lagte hi drop — touch-up ka wait nahi, zero delay.
