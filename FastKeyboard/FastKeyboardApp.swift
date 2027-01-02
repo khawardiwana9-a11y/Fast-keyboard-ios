@@ -99,7 +99,7 @@ struct CropView: View {
         VStack(spacing: 14) {
             Text("Picture adjust karo").font(.title2).bold()
             Text("Drag karke uper neeche left right karo, pinch se bara/chota")
-                .font(.footnote).foregroundColor(.secondary).multilineTextAlignment(.center)
+                .font(.footnote).foregroundColor(.primary.opacity(0.78)).multilineTextAlignment(.center)
             ZStack {
                 Color.black
                 Image(uiImage: image)
@@ -143,7 +143,7 @@ struct CropView: View {
     }
 }
 
-// App open hotay hi Khawar ki music, 19 seconds, volume 20%.
+// App open hotay hi Khawar ki music, 19 seconds, volume 10%.
 final class OpenMusicPlayer {
     static let shared = OpenMusicPlayer()
     private var player: AVAudioPlayer?
@@ -153,7 +153,7 @@ final class OpenMusicPlayer {
         try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
         try? AVAudioSession.sharedInstance().setActive(true)
         player = try? AVAudioPlayer(data: data)
-        player?.volume = 0.2
+        player?.volume = 0.1
         player?.prepareToPlay()
         player?.play()
     }
@@ -190,7 +190,7 @@ struct DictionaryView: View {
     var body: some View {
         VStack(spacing: 14) {
             Text("Dictionary").font(.largeTitle).bold()
-            Text("Shortcut type karo, pura word auto drop ho jayega").foregroundColor(.secondary)
+            Text("Shortcut type karo, pura word auto drop ho jayega").foregroundColor(.primary.opacity(0.78))
             TextField("Word (maslan Pakistan)", text: $word)
                 .focused($fieldFocused)
                 .autocapitalization(.words).disableAutocorrection(true)
@@ -211,11 +211,11 @@ struct DictionaryView: View {
                 }
             }.font(.system(size: 19, weight: .bold)).padding(.horizontal, 44).padding(.vertical, 12)
              .background(Color.green).foregroundColor(.white).cornerRadius(10)
-            if !msg.isEmpty { Text(msg).foregroundColor(.yellow) }
+            if !msg.isEmpty { Text(msg).foregroundColor(.orange).bold() }
             List {
                 ForEach(Array(entries.enumerated()), id: \.offset) { i, e in
                     HStack {
-                        Text(e[0]).bold().foregroundColor(.yellow)
+                        Text(e[0]).bold().foregroundColor(.orange)
                         Text("->")
                         Text(e[1])
                         Spacer()
@@ -224,7 +224,7 @@ struct DictionaryView: View {
                 }
                 .onDelete { idx in entries.remove(atOffsets: idx); save() }
             }
-        }.padding().onAppear { load() }
+        }.padding().background(Color(UIColor.systemBackground)).foregroundColor(.primary).onAppear { load() }
         // Likhne ki jagah ke ilawa kahin bhi click karo, keyboard band ho jayega.
         .background(Color.clear.contentShape(Rectangle()).onTapGesture { dismissKeyboard() })
         .toolbar {
@@ -237,6 +237,7 @@ struct DictionaryView: View {
 }
 
 struct ContentView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @State private var autoSend: Bool = {
         let d = sharedDefaults()
         return d.object(forKey: "auto_send_enabled") == nil ? true : d.bool(forKey: "auto_send_enabled")
@@ -268,26 +269,26 @@ struct ContentView: View {
             VStack {
                 HStack { Button("< Back") { showDict = false }; Spacer() }.padding(.horizontal)
                 DictionaryView()
-            }
+            }.background(Color(UIColor.systemBackground)).foregroundColor(.primary)
         } else {
         GeometryReader { geo in
         ZStack {
-            Color.black.ignoresSafeArea()
+            Color(UIColor.systemBackground).ignoresSafeArea()
             if let data = Data(base64Encoded: BgImage.base64, options: .ignoreUnknownCharacters),
                let bg = UIImage(data: data) {
                 // Pic bilkul middle mein, screen se bahir nahi jayegi
                 Image(uiImage: bg).resizable().scaledToFill()
                     .frame(width: geo.size.width, height: geo.size.height)
                     .clipped()
-                Color.black.opacity(0.55)
+                (colorScheme == .dark ? Color.black.opacity(0.55) : Color.white.opacity(0.68))
                     .frame(width: geo.size.width, height: geo.size.height)
             }
         ScrollView {
         VStack(alignment: .center, spacing: 20) {
-            Text("\u{13029}𝐀𝐑\u{1302a}").font(.system(size: 22, weight: .bold)).foregroundColor(.white)
+            Text("\u{13029}𝐀𝐑\u{1302a}").font(.system(size: 22, weight: .bold)).foregroundColor(.primary)
                 .frame(maxWidth: .infinity, alignment: .center)
-            Text("Fast Keyboard").font(.largeTitle).bold()
-            Text("Version 3.8").foregroundColor(.secondary)
+            Text("Fast Keyboard").font(.largeTitle).bold().foregroundColor(.primary)
+            Text("Version 3.9").foregroundColor(.primary.opacity(0.72))
             if !unlocked {
                 Text("Keyboard lock hai. Code daalo phir unlock hoga.").multilineTextAlignment(.center)
                 SecureField("Code", text: $codeInput)
@@ -304,16 +305,16 @@ struct ContentView: View {
                 }.font(.system(size: 20, weight: .bold)).padding(.horizontal, 40).padding(.vertical, 12)
                  .background(Color.blue).foregroundColor(.white).cornerRadius(10)
                 Text("Note: keyboard pehli dafa khulne par wahan bhi ek dafa code daalna hoga.")
-                    .font(.footnote).foregroundColor(.secondary).multilineTextAlignment(.center)
+                    .font(.footnote).foregroundColor(.primary.opacity(0.78)).multilineTextAlignment(.center)
             } else {
                 Toggle("Auto-Send", isOn: $autoSend).frame(maxWidth: .infinity, alignment: .center)
                     .onChange(of: autoSend) { v in
                         sharedDefaults().set(v, forKey: "auto_send_enabled")
                         UserDefaults.standard.set(v, forKey: "auto_send_enabled")
                     }
-                Text(autoSend ? "ON: har letter/digit dabate hi send try hoga."
-                              : "OFF: normal typing hogi, send return button se hoga.")
-                    .multilineTextAlignment(.center).foregroundColor(.secondary)
+                Text(autoSend ? "ON: har letter/digit direct drop hoga, shortcut word OFF rahega."
+                              : "OFF: shortcut word ON rahega, Pp likhne par pura word drop hoga.")
+                    .multilineTextAlignment(.center).foregroundColor(.primary.opacity(0.78))
                     .frame(maxWidth: .infinity, alignment: .center)
                 Button("📖 Dictionary") { showDict = true }
                     .font(.system(size: 21, weight: .bold)).padding(.horizontal, 44).padding(.vertical, 14)
@@ -344,9 +345,9 @@ struct ContentView: View {
                     .background(Color.orange).foregroundColor(.white).cornerRadius(12)
                 }
                 Text("Picture lagane ke baad keyboard ek dafa kholo, background lag jayega.")
-                    .font(.footnote).foregroundColor(.secondary).multilineTextAlignment(.center).frame(maxWidth: .infinity, alignment: .center)
+                    .font(.footnote).foregroundColor(.primary.opacity(0.78)).multilineTextAlignment(.center).frame(maxWidth: .infinity, alignment: .center)
                 VStack {
-                    Text("Vibrate: \(Int(vibrate))").bold().foregroundColor(.white)
+                    Text("Vibrate: \(Int(vibrate))").bold().foregroundColor(.primary)
                     Slider(value: $vibrate, in: 0...100, step: 1) { editing in
                         if !editing {
                             sharedDefaults().set(Int(vibrate), forKey: "vibrate_level")
@@ -358,9 +359,9 @@ struct ContentView: View {
                     .accentColor(.green)
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 16)
-                    .background(Color.black.opacity(0.45))
+                    .background(colorScheme == .dark ? Color.black.opacity(0.45) : Color.white.opacity(0.72))
                     .cornerRadius(12)
-                    Text("0 = band, 100 = tez. Keyboard kholne par sync hoga.").font(.footnote).foregroundColor(.secondary).multilineTextAlignment(.center).frame(maxWidth: .infinity, alignment: .center)
+                    Text("0 = band, 100 = tez. Keyboard kholne par sync hoga.").font(.footnote).foregroundColor(.primary.opacity(0.78)).multilineTextAlignment(.center).frame(maxWidth: .infinity, alignment: .center)
                     .onChange(of: vibrate) { v in
                         sharedDefaults().set(Int(v), forKey: "vibrate_level")
                         UserDefaults.standard.set(Int(v), forKey: "vibrate_level")
@@ -368,14 +369,14 @@ struct ContentView: View {
                     }
                 }.frame(maxWidth: .infinity, alignment: .center)
                 VStack {
-                    Text("Keyboard Sound: \(Int(sound))").bold().foregroundColor(.white)
+                    Text("Keyboard Sound: \(Int(sound))").bold().foregroundColor(.primary)
                     Slider(value: $sound, in: 0...100, step: 1)
                     .accentColor(.green)
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 16)
-                    .background(Color.black.opacity(0.45))
+                    .background(colorScheme == .dark ? Color.black.opacity(0.45) : Color.white.opacity(0.72))
                     .cornerRadius(12)
-                    Text("0 = band, 100 = tez awaz. Keyboard kholne par sync hoga.").font(.footnote).foregroundColor(.secondary).multilineTextAlignment(.center).frame(maxWidth: .infinity, alignment: .center)
+                    Text("0 = band, 100 = tez awaz. Keyboard kholne par sync hoga.").font(.footnote).foregroundColor(.primary.opacity(0.78)).multilineTextAlignment(.center).frame(maxWidth: .infinity, alignment: .center)
                     .onChange(of: sound) { v in
                         sharedDefaults().set(Int(v), forKey: "sound_level")
                         UserDefaults.standard.set(Int(v), forKey: "sound_level")

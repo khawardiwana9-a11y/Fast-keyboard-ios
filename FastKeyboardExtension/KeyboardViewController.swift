@@ -81,23 +81,41 @@ class KeyboardViewController: UIInputViewController {
     private var cursorMoved = 0
     private var cursorMovedY = 0
     private var shared: UserDefaults { UserDefaults(suiteName: "group.com.khawar.fastkeyboard") ?? .standard }
+    private var isDark: Bool { traitCollection.userInterfaceStyle != .light }
+    private var themeText: UIColor { isDark ? .white : .black }
+    private var themeShadow: UIColor { isDark ? .black : .white }
+    private var themeKeyBg: UIColor { isDark ? UIColor(red: 0.13, green: 0.13, blue: 0.14, alpha: 0.90) : UIColor(white: 1, alpha: 0.88) }
+    private var themeFunctionBg: UIColor { isDark ? UIColor(red: 0.10, green: 0.10, blue: 0.11, alpha: 0.88) : UIColor(red: 0.78, green: 0.80, blue: 0.84, alpha: 0.92) }
+    private var themePanelBg: UIColor { isDark ? UIColor.black.withAlphaComponent(0.35) : UIColor.white.withAlphaComponent(0.62) }
+    private func applyTheme() {
+        view.backgroundColor = isDark ? .black : UIColor(red: 0.82, green: 0.84, blue: 0.87, alpha: 1)
+        view.viewWithTag(9991)?.backgroundColor = isDark ? UIColor.black.withAlphaComponent(0.35) : UIColor.white.withAlphaComponent(0.58)
+        arLabel?.textColor = themeText
+        arLabel?.shadowColor = themeShadow
+    }
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if previousTraitCollection?.userInterfaceStyle != traitCollection.userInterfaceStyle {
+            applyTheme(); rebuild()
+        }
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = UIColor.black
+        applyTheme()
         // Background picture viewWillAppear mein load hoti hai (clipboard
         // sync ke BAAD), taake purani/default pic nayi pic ko overwrite na kare.
         let dim = UIView()
-        dim.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+        dim.backgroundColor = isDark ? UIColor.black.withAlphaComponent(0.35) : UIColor.white.withAlphaComponent(0.58)
         dim.tag = 9991
         dim.isUserInteractionEnabled = false
         view.addSubview(dim)
         let lab = UILabel()
         lab.text = "\u{13029}\u{1d400}\u{1d411}\u{1302a}"
-        lab.textColor = UIColor.white
+        lab.textColor = themeText
         lab.font = UIFont.boldSystemFont(ofSize: 15)
         lab.textAlignment = .center
-        lab.shadowColor = UIColor.black
+        lab.shadowColor = themeShadow
         lab.shadowOffset = CGSize(width: 0, height: 1)
         lab.isUserInteractionEnabled = false
         view.addSubview(lab)
@@ -178,14 +196,14 @@ class KeyboardViewController: UIInputViewController {
         }
     }
 
-    // Quick drop: letter pehle, phir newline ALAG async choti delay se,
+    // Extra fast drop: letter pehle, phir newline ALAG next runloop mein, zero timed delay,
     // taake Yalla usay send samjhe, text mein neeche wali line na bane.
     private func sendNewline() {
         let wasUpper = uppercase
         autoCapNext = true; manualLower = false; typedBuffer = ""; alphabetCount = 0
         // Pehla drop mukammal honay tak dusra letter type nahi hoga, queue mein rukega.
         dropping = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.006) { [weak self] in
+        DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
             self.textDocumentProxy.insertText("\n")
             self.dropping = false
@@ -273,7 +291,7 @@ class KeyboardViewController: UIInputViewController {
             }
         }
     }
-    private func keyFeedback(_ text: String) {
+    private func keyFeedback(_ text: String, vibrateOnly: Bool = false) {
         guard text.count == 1 else { return }
         // Feedback typing ko roke baghair: async queue par, insert/drop
         // pehle ho jata hai, sound/vibrate usi pal peeche se instant.
@@ -289,7 +307,7 @@ class KeyboardViewController: UIInputViewController {
                 self.hapticGen?.impactOccurred(intensity: 0.3 + 0.7 * CGFloat(vib) / 100.0)
                 self.hapticGen?.prepare()
             }
-            if snd > 0 {
+            if snd > 0 && !vibrateOnly {
                 if self.clickPlayers.isEmpty { self.prepareFeedback() }
                 if !self.clickPlayers.isEmpty {
                     let player = self.clickPlayers[self.clickIndex % self.clickPlayers.count]
@@ -322,10 +340,11 @@ class KeyboardViewController: UIInputViewController {
         checkAutoCap()
         prepareFeedback()
         if unlocked { rebuild() }
+        applyTheme()
         if !heightSet {
             heightSet = true
-            let hc = view.heightAnchor.constraint(equalToConstant: 550)
-            hc.priority = UILayoutPriority(750)
+            let hc = view.heightAnchor.constraint(equalToConstant: 620)
+            hc.priority = UILayoutPriority(999)
             hc.isActive = true
         }
     }
@@ -438,18 +457,16 @@ class KeyboardViewController: UIInputViewController {
         for key in keys {
             let b = UIButton(type: .custom)
             b.setTitle(key.title, for: .normal)
-            b.setTitleColor(key.action == "TOGGLE"
+            b.setTitleColor(key.action == "RET" ? UIColor.white : key.action == "TOGGLE"
                 ? (autoSend ? UIColor.systemGreen : UIColor.systemGray)
-                : (key.action.hasPrefix("LIMIT") ? UIColor.systemYellow : UIColor.white),
+                : (key.action.hasPrefix("LIMIT") ? (isDark ? UIColor.systemYellow : UIColor.systemOrange) : themeText),
                 for: .normal)
             b.titleLabel?.font = UIFont.boldSystemFont(ofSize: key.fontSize)
-            b.titleLabel?.shadowColor = UIColor.black
+            b.titleLabel?.shadowColor = themeShadow
             b.titleLabel?.shadowOffset = CGSize(width: 0, height: 1)
             b.backgroundColor = key.action == "RET"
                 ? UIColor(red: 0.05, green: 0.45, blue: 0.95, alpha: 0.95)
-                : (key.function
-                ? UIColor(red: 0.10, green: 0.10, blue: 0.11, alpha: 0.88)
-                : UIColor(red: 0.13, green: 0.13, blue: 0.14, alpha: 0.90))
+                : (key.function ? themeFunctionBg : themeKeyBg))
             b.layer.cornerRadius = 9
             b.tag = buttons.count
             // Ungli lagte hi drop — touch-up ka wait nahi, zero delay.
@@ -469,15 +486,15 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func panelButton(_ title: String, _ action: String, font: CGFloat = 16,
-                             bg: UIColor = UIColor(red: 0.13, green: 0.13, blue: 0.14, alpha: 0.92),
-                             color: UIColor = UIColor.white) -> UIButton {
+                             bg: UIColor? = nil,
+                             color: UIColor? = nil) -> UIButton {
         let b = UIButton(type: .custom)
         b.setTitle(title, for: .normal)
-        b.setTitleColor(color, for: .normal)
+        b.setTitleColor(color ?? themeText, for: .normal)
         b.titleLabel?.font = UIFont.boldSystemFont(ofSize: font)
         b.titleLabel?.adjustsFontSizeToFitWidth = true
         b.titleLabel?.minimumScaleFactor = 0.5
-        b.backgroundColor = bg
+        b.backgroundColor = bg ?? themeKeyBg
         b.layer.cornerRadius = 9
         b.tag = panelActions.count
         b.addTarget(self, action: #selector(panelDown(_:)), for: .touchDown)
@@ -487,7 +504,7 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func buildEmojiPanel() {
-        let panel = UIView(); panel.backgroundColor = UIColor.black.withAlphaComponent(0.25)
+        let panel = UIView(); panel.backgroundColor = themePanelBg
         view.addSubview(panel); panelView = panel
         let abc = panelButton("ABC", "ABC", font: 16)
         panel.addSubview(abc)
@@ -511,7 +528,7 @@ class KeyboardViewController: UIInputViewController {
         ]
         for (name, emojis) in groups {
             let lab = UILabel()
-            lab.text = name; lab.textColor = UIColor.systemGray
+            lab.text = name; lab.textColor = themeText
             lab.font = UIFont.boldSystemFont(ofSize: 12)
             lab.tag = 7000
             scroll.addSubview(lab)
@@ -567,10 +584,10 @@ class KeyboardViewController: UIInputViewController {
         suggestWords = Array(out.prefix(3))
         for (i, w) in suggestWords.enumerated() {
             let b = UIButton(type: .custom)
-            b.setTitle(w, for: .normal); b.setTitleColor(UIColor.white, for: .normal)
+            b.setTitle(w, for: .normal); b.setTitleColor(themeText, for: .normal)
             b.titleLabel?.font = UIFont.boldSystemFont(ofSize: 17)
             b.titleLabel?.adjustsFontSizeToFitWidth = true; b.titleLabel?.minimumScaleFactor = 0.6
-            b.backgroundColor = UIColor(red: 0.16, green: 0.16, blue: 0.18, alpha: 0.92)
+            b.backgroundColor = themeKeyBg
             b.layer.cornerRadius = 9; b.tag = i
             b.addTarget(self, action: #selector(suggestDown(_:)), for: .touchDown)
             view.addSubview(b); suggestButtons.append(b)
@@ -587,11 +604,11 @@ class KeyboardViewController: UIInputViewController {
     }
 
     private func buildSettingsPanel() {
-        let panel = UIView(); panel.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+        let panel = UIView(); panel.backgroundColor = themePanelBg
         view.addSubview(panel); panelView = panel
         let title = UILabel()
         title.text = settingsMsg.isEmpty ? "Dictionary  (shortcut type karo, word auto drop)" : settingsMsg
-        title.textColor = UIColor.systemYellow
+        title.textColor = isDark ? UIColor.systemYellow : UIColor.systemOrange
         title.font = UIFont.boldSystemFont(ofSize: 15)
         title.textAlignment = .center; title.tag = 7001
         title.adjustsFontSizeToFitWidth = true; title.minimumScaleFactor = 0.6
@@ -615,7 +632,7 @@ class KeyboardViewController: UIInputViewController {
         for (i, e) in dictEntries.prefix(2).enumerated() {
             let lab = UILabel()
             lab.text = "\(e[0])  \u{2192}  \(e[1])"
-            lab.textColor = UIColor.white
+            lab.textColor = themeText
             lab.font = UIFont.boldSystemFont(ofSize: 13)
             lab.tag = 7100 + i
             panel.addSubview(lab)
@@ -694,16 +711,16 @@ class KeyboardViewController: UIInputViewController {
     private func buildLock() {
         let title = UILabel()
         title.text = "Code daalo"
-        title.textColor = UIColor.white
+        title.textColor = themeText
         title.font = UIFont.boldSystemFont(ofSize: 16)
         title.textAlignment = .center
-        title.shadowColor = UIColor.black; title.shadowOffset = CGSize(width: 0, height: 1)
+        title.shadowColor = themeShadow; title.shadowOffset = CGSize(width: 0, height: 1)
         view.addSubview(title); lockTitle = title
         let dots = UILabel()
-        dots.textColor = UIColor.white
+        dots.textColor = themeText
         dots.font = UIFont.boldSystemFont(ofSize: 20)
         dots.textAlignment = .center
-        dots.shadowColor = UIColor.black; dots.shadowOffset = CGSize(width: 0, height: 1)
+        dots.shadowColor = themeShadow; dots.shadowOffset = CGSize(width: 0, height: 1)
         view.addSubview(dots); lockDots = dots
         let msg = UILabel()
         msg.textColor = UIColor.systemRed
@@ -715,7 +732,7 @@ class KeyboardViewController: UIInputViewController {
         for item in pad {
             let b = UIButton(type: .custom)
             b.setTitle(item == "DEL" ? "\u{232b}" : (item == "GLOBE" ? "\u{1f310}" : item), for: .normal)
-            b.setTitleColor(UIColor.white, for: .normal)
+            b.setTitleColor(themeText, for: .normal)
             b.titleLabel?.font = UIFont.boldSystemFont(ofSize: 34)
             b.titleLabel?.adjustsFontSizeToFitWidth = true
             b.titleLabel?.minimumScaleFactor = 0.5
@@ -723,7 +740,7 @@ class KeyboardViewController: UIInputViewController {
             b.contentHorizontalAlignment = .center
             b.contentVerticalAlignment = .center
             b.clipsToBounds = true
-            b.backgroundColor = UIColor(red: 0.10, green: 0.10, blue: 0.11, alpha: 0.90)
+            b.backgroundColor = themeFunctionBg
             b.layer.cornerRadius = 10
             b.tag = lockButtons.count
             b.addTarget(self, action: #selector(lockDown(_:)), for: .touchDown)
@@ -976,7 +993,7 @@ class KeyboardViewController: UIInputViewController {
             : "\(cursorMoved > 0 ? "+" : "")\(cursorMoved)" + (cursorMovedY != 0 ? "  \(cursorMovedY > 0 ? "\u{25bc}" : "\u{25b2}")\(abs(cursorMovedY))" : "")
         if previewView == nil {
             let bubble = UIView()
-            bubble.backgroundColor = UIColor(red: 0.32, green: 0.32, blue: 0.34, alpha: 0.97)
+            bubble.backgroundColor = isDark ? UIColor(red: 0.32, green: 0.32, blue: 0.34, alpha: 0.97) : UIColor(white: 1, alpha: 0.97)
             bubble.layer.cornerRadius = 13
             bubble.layer.shadowColor = UIColor.black.cgColor
             bubble.layer.shadowOpacity = 0.45
@@ -984,7 +1001,7 @@ class KeyboardViewController: UIInputViewController {
             bubble.layer.shadowOffset = CGSize(width: 0, height: 2)
             bubble.isUserInteractionEnabled = false
             let lab = UILabel()
-            lab.textColor = UIColor.white
+            lab.textColor = themeText
             lab.font = UIFont.boldSystemFont(ofSize: 24)
             lab.textAlignment = .center
             lab.isUserInteractionEnabled = false
@@ -1079,7 +1096,7 @@ class KeyboardViewController: UIInputViewController {
         x = min(max(2, x), max(2, view.bounds.width - pw - 2))
         let y = max(0, sender.frame.minY - ph - 2)
         let bubble = UIView(frame: CGRect(x: x, y: y, width: pw, height: ph))
-        bubble.backgroundColor = UIColor(red: 0.32, green: 0.32, blue: 0.34, alpha: 0.97)
+        bubble.backgroundColor = isDark ? UIColor(red: 0.32, green: 0.32, blue: 0.34, alpha: 0.97) : UIColor(white: 1, alpha: 0.97)
         bubble.layer.cornerRadius = 13
         bubble.layer.shadowColor = UIColor.black.cgColor
         bubble.layer.shadowOpacity = 0.45
@@ -1088,7 +1105,7 @@ class KeyboardViewController: UIInputViewController {
         bubble.isUserInteractionEnabled = false
         let lab = UILabel(frame: bubble.bounds)
         lab.text = title
-        lab.textColor = UIColor.white
+        lab.textColor = themeText
         lab.font = UIFont.systemFont(ofSize: 38)
         lab.textAlignment = .center
         lab.isUserInteractionEnabled = false
@@ -1128,6 +1145,7 @@ class KeyboardViewController: UIInputViewController {
             alphabetCount = 0; typedBuffer = ""; autoCapNext = true
         case "SPACE":
             pendingSpace = true; cursorMode = false
+            keyFeedback(" ", vibrateOnly: true)
         case "LIMIT_MINUS", "LIMIT_PLUS":
             alphabetLimit = action == "LIMIT_MINUS" ? max(1, alphabetLimit - 1) : min(20, alphabetLimit + 1)
             alphabetCount = 0
@@ -1186,6 +1204,7 @@ class KeyboardViewController: UIInputViewController {
             advanceToNextInputMode()
         case "TOGGLE":
             autoSend.toggle()
+            shortcutTimer?.invalidate(); shortcutTimer = nil; typedBuffer = ""
             alphabetCount = 0
             shared.set(autoSend, forKey: "auto_send_enabled"); UserDefaults.standard.set(autoSend, forKey: "auto_send_enabled")
             // Sirf yehi button update karo, rebuild nahi — emoji keyboard
@@ -1229,7 +1248,7 @@ class KeyboardViewController: UIInputViewController {
         if dropping { pendingInserts.append(text); return }
         // Pending shortcut letter rukaa hua hai aur naya letter us shortcut
         // ko aage nahi barhata: pehle wala single drop karo, naya queue mein.
-        if shortcutTimer != nil {
+        if !autoSend && shortcutTimer != nil {
             let cand = (typedBuffer + text).lowercased()
             let continues = dictEntries.contains(where: {
                 $0[0].lowercased() == cand ||
@@ -1245,7 +1264,7 @@ class KeyboardViewController: UIInputViewController {
         }
         // Dictionary shortcut: Pp/PP/pp -> pura word + auto drop
         let isLetter = text.count == 1 && text.rangeOfCharacter(from: CharacterSet.letters) != nil
-        if isLetter && !dictEntries.isEmpty {
+        if !autoSend && isLetter && !dictEntries.isEmpty {
             let candidate = typedBuffer + text
             if let hit = dictEntries.first(where: { $0[0].lowercased() == candidate.lowercased() }) {
                 shortcutTimer?.invalidate(); shortcutTimer = nil
@@ -1271,25 +1290,12 @@ class KeyboardViewController: UIInputViewController {
             }
             // agar ye kisi shortcut ki shuruaat hai to drop roko, pura shortcut banne do
             let lower = typedBuffer.lowercased()
-            if dictEntries.contains(where: { $0[0].lowercased().hasPrefix(lower) && $0[0].count > lower.count }) {
+            if !autoSend && dictEntries.contains(where: { $0[0].lowercased().hasPrefix(lower) && $0[0].count > lower.count }) {
                 if uppercase != wasUpper && mode == 0 { refreshLetterCase() }
                 // Shortcut ka pehla letter akela reh jaye to 0.35s baad
                 // single auto drop; dusra tap us se pehle aaye to pura word.
-                if autoSend {
-                    shortcutTimer?.invalidate()
-                    shortcutTimer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: false) { [weak self] _ in
-                        guard let self = self else { return }
-                        self.shortcutTimer = nil
-                        guard self.autoSend, !self.typedBuffer.isEmpty else { return }
-                        if self.alphabetLimit <= 1 {
-                            self.sendNewline()
-                        } else {
-                            self.alphabetCount += self.typedBuffer.count
-                            self.typedBuffer = ""
-                            if self.alphabetCount >= self.alphabetLimit { self.sendNewline() }
-                        }
-                    }
-                }
+                // Auto OFF mein shortcut ON hai: exact shortcut par pura
+                // word drop hoga, darmiyan mein koi timed delay nahi.
                 keyFeedback(text)
                 return
             }
