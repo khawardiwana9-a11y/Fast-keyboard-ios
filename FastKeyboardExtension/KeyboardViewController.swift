@@ -82,24 +82,17 @@ class KeyboardViewController: UIInputViewController {
     private var cursorMovedY = 0
     private var shared: UserDefaults { UserDefaults(suiteName: "group.com.khawar.fastkeyboard") ?? .standard }
     private var isDark: Bool { traitCollection.userInterfaceStyle != .light }
-    private var themeText: UIColor { isDark ? .white : .black }
-    private var themeShadow: UIColor { isDark ? .black : .white }
+    private var themeText: UIColor { isDark ? UIColor.white : UIColor.black }
+    private var themeShadow: UIColor { isDark ? UIColor.black : UIColor.white }
     private var themeKeyBg: UIColor { isDark ? UIColor(red: 0.13, green: 0.13, blue: 0.14, alpha: 0.90) : UIColor(white: 1, alpha: 0.88) }
     private var themeFunctionBg: UIColor { isDark ? UIColor(red: 0.10, green: 0.10, blue: 0.11, alpha: 0.88) : UIColor(red: 0.78, green: 0.80, blue: 0.84, alpha: 0.92) }
     private var themePanelBg: UIColor { isDark ? UIColor.black.withAlphaComponent(0.35) : UIColor.white.withAlphaComponent(0.62) }
     private func applyTheme() {
-        view.backgroundColor = isDark ? .black : UIColor(red: 0.82, green: 0.84, blue: 0.87, alpha: 1)
+        view.backgroundColor = isDark ? UIColor.black : UIColor(red: 0.82, green: 0.84, blue: 0.87, alpha: 1)
         view.viewWithTag(9991)?.backgroundColor = isDark ? UIColor.black.withAlphaComponent(0.35) : UIColor.white.withAlphaComponent(0.58)
         arLabel?.textColor = themeText
         arLabel?.shadowColor = themeShadow
     }
-    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
-        super.traitCollectionDidChange(previousTraitCollection)
-        if previousTraitCollection?.userInterfaceStyle != traitCollection.userInterfaceStyle {
-            applyTheme(); rebuild()
-        }
-    }
-
     override func viewDidLoad() {
         super.viewDidLoad()
         applyTheme()

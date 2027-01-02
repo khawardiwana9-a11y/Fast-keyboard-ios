@@ -237,7 +237,6 @@ struct DictionaryView: View {
 }
 
 struct ContentView: View {
-    @Environment(\.colorScheme) private var colorScheme
     @State private var autoSend: Bool = {
         let d = sharedDefaults()
         return d.object(forKey: "auto_send_enabled") == nil ? true : d.bool(forKey: "auto_send_enabled")
@@ -280,7 +279,7 @@ struct ContentView: View {
                 Image(uiImage: bg).resizable().scaledToFill()
                     .frame(width: geo.size.width, height: geo.size.height)
                     .clipped()
-                Color(uiColor: colorScheme == .dark ? UIColor.black.withAlphaComponent(0.55) : UIColor.white.withAlphaComponent(0.68))
+                Color(uiColor: UIColor { trait in trait.userInterfaceStyle == .dark ? UIColor.black.withAlphaComponent(0.55) : UIColor.white.withAlphaComponent(0.68) })
                     .frame(width: geo.size.width, height: geo.size.height)
             }
         ScrollView {
@@ -359,7 +358,7 @@ struct ContentView: View {
                     .accentColor(.green)
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 16)
-                    .background(Color(uiColor: colorScheme == .dark ? UIColor.black.withAlphaComponent(0.45) : UIColor.white.withAlphaComponent(0.72)))
+                    .background(Color(uiColor: UIColor { trait in trait.userInterfaceStyle == .dark ? UIColor.black.withAlphaComponent(0.45) : UIColor.white.withAlphaComponent(0.72) }))
                     .cornerRadius(12)
                     Text("0 = band, 100 = tez. Keyboard kholne par sync hoga.").font(.footnote).foregroundColor(Color.primary.opacity(0.78)).multilineTextAlignment(.center).frame(maxWidth: .infinity, alignment: .center)
                     .onChange(of: vibrate) { v in
@@ -374,7 +373,7 @@ struct ContentView: View {
                     .accentColor(.green)
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 16)
-                    .background(Color(uiColor: colorScheme == .dark ? UIColor.black.withAlphaComponent(0.45) : UIColor.white.withAlphaComponent(0.72)))
+                    .background(Color(uiColor: UIColor { trait in trait.userInterfaceStyle == .dark ? UIColor.black.withAlphaComponent(0.45) : UIColor.white.withAlphaComponent(0.72) }))
                     .cornerRadius(12)
                     Text("0 = band, 100 = tez awaz. Keyboard kholne par sync hoga.").font(.footnote).foregroundColor(Color.primary.opacity(0.78)).multilineTextAlignment(.center).frame(maxWidth: .infinity, alignment: .center)
                     .onChange(of: sound) { v in
