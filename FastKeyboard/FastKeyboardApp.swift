@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import Photos
+import AVFoundation
 
 func sharedDefaults() -> UserDefaults {
     UserDefaults(suiteName: "group.com.khawar.fastkeyboard") ?? .standard
@@ -142,6 +143,22 @@ struct CropView: View {
     }
 }
 
+// App open hotay hi Khawar ki music, 19 seconds, volume 20%.
+final class OpenMusicPlayer {
+    static let shared = OpenMusicPlayer()
+    private var player: AVAudioPlayer?
+    func play() {
+        if player?.isPlaying == true { return }
+        guard let data = Data(base64Encoded: OpenMusic.base64, options: .ignoreUnknownCharacters) else { return }
+        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+        try? AVAudioSession.sharedInstance().setActive(true)
+        player = try? AVAudioPlayer(data: data)
+        player?.volume = 0.2
+        player?.prepareToPlay()
+        player?.play()
+    }
+}
+
 @main
 struct FastKeyboardApp: App {
     var body: some Scene { WindowGroup { ContentView() } }
@@ -270,7 +287,7 @@ struct ContentView: View {
             Text("\u{13029}𝐀𝐑\u{1302a}").font(.system(size: 22, weight: .bold)).foregroundColor(.white)
                 .frame(maxWidth: .infinity, alignment: .center)
             Text("Fast Keyboard").font(.largeTitle).bold()
-            Text("Version 3.6").foregroundColor(.secondary)
+            Text("Version 3.7").foregroundColor(.secondary)
             if !unlocked {
                 Text("Keyboard lock hai. Code daalo phir unlock hoga.").multilineTextAlignment(.center)
                 SecureField("Code", text: $codeInput)
@@ -401,6 +418,12 @@ struct ContentView: View {
         .onOpenURL { _ in
             // Gear button se app khula hai, setting page samne hai.
             showDict = false
+        }
+        .onAppear {
+            // Taaza vibrate/sound/picture/dictionary keyboard ko bhej do,
+            // taake purani clipboard value se keyboard purana na rahe.
+            syncToKeyboard()
+            OpenMusicPlayer.shared.play()
         }
         }
     }

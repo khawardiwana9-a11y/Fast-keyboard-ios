@@ -11,7 +11,7 @@ class KeyboardViewController: UIInputViewController {
 
     private struct Key {
         var title: String
-        let action: String   // insert text, ya special: DEL RET SHIFT NUM ABC SYM SPACE EMOJI GLOBE TOGGLE
+        var action: String   // insert text, ya special: DEL RET SHIFT NUM ABC SYM SPACE EMOJI GLOBE TOGGLE
         var col: CGFloat
         var row: CGFloat
         var colSpan: CGFloat = 1
@@ -82,14 +82,8 @@ class KeyboardViewController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = UIColor.black
-        // Background picture lazily + guarded: agar image fail ho to bhi keyboard khulega.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-            guard let self = self, self.view.bounds.width > 0 else { return }
-            let custom = self.shared.data(forKey: "bg_image_data") ?? UserDefaults.standard.data(forKey: "bg_image_data")
-            let data = custom ?? Data(base64Encoded: BgImage.base64, options: .ignoreUnknownCharacters)
-            guard let data = data, data.count > 0, let img = UIImage(data: data) else { return }
-            self.applyBg(img)
-        }
+        // Background picture viewWillAppear mein load hoti hai (clipboard
+        // sync ke BAAD), taake purani/default pic nayi pic ko overwrite na kare.
         let dim = UIView()
         dim.backgroundColor = UIColor.black.withAlphaComponent(0.35)
         dim.tag = 9991
@@ -188,7 +182,7 @@ class KeyboardViewController: UIInputViewController {
         autoCapNext = true; manualLower = false; typedBuffer = ""; alphabetCount = 0
         // Pehla drop mukammal honay tak dusra letter type nahi hoga, queue mein rukega.
         dropping = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.012) { [weak self] in
             guard let self = self else { return }
             self.textDocumentProxy.insertText("\n")
             self.dropping = false
@@ -197,7 +191,17 @@ class KeyboardViewController: UIInputViewController {
                 self.insert(next)
             }
         }
-        if !capsLock && uppercase != wasUpper && mode == 0 { rebuild() }
+        // Rebuild nahi: sirf letter titles in-place capital karo, drop tez rahega.
+        if !capsLock && uppercase != wasUpper && mode == 0 { refreshLetterCase() }
+    }
+    private func refreshLetterCase() {
+        for i in keys.indices where i < buttons.count {
+            let a = keys[i].action
+            guard a.count == 1, a.rangeOfCharacter(from: CharacterSet.letters) != nil else { continue }
+            let t = uppercase ? a.uppercased() : a.lowercased()
+            keys[i].title = t; keys[i].action = t
+            buttons[i].setTitle(t, for: .normal)
+        }
     }
     private func startDeleteRepeat() {
         stopDeleteRepeat()
@@ -228,12 +232,15 @@ class KeyboardViewController: UIInputViewController {
             }
             hapticGen?.prepare()
         }
-        guard soundLevel > 0 else { return }
-        audioQueue.async { [weak self] in
-            guard let self = self, self.clickPlayer == nil else { return }
+        guard soundLevel > 0, clickPlayer == nil else { return }
+        // Keyboard extension mein sound ke liye audio session lazmi hai,
+        // warna player chup chaap kuch nahi bajata.
+        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+        try? AVAudioSession.sharedInstance().setActive(true)
+        do {
             // iPhone keyboard jaisi choti si "tick": bohat short noise
             // burst + halki si body tone, tez decay. Lambi sine beep nahi.
-            let rate = 44100, frames = 400
+            let rate = 44100, frames = 1100
             var data = Data()
             func le32(_ v: UInt32) { var x = v.littleEndian; data.append(Data(bytes: &x, count: 4)) }
             func le16(_ v: UInt16) { var x = v.littleEndian; data.append(Data(bytes: &x, count: 2)) }
@@ -249,44 +256,49 @@ class KeyboardViewController: UIInputViewController {
                 let noise = Double(Int32(bitPattern: seed)) / Double(Int32.max)
                 let hp = noise - prev * 0.72   // high-pass: sirf tick wali hiss
                 prev = noise
-                let env = exp(-t * 520)
-                let body = sin(2 * Double.pi * 950 * t) * exp(-t * 380) * 0.35
+                let env = exp(-t * 260)
+                let body = sin(2 * Double.pi * 950 * t) * exp(-t * 200) * 0.4
                 let v = Int16(max(-1, min(1, hp * env * 0.8 + body)) * 26000)
                 le16(UInt16(bitPattern: v))
             }
-            self.clickPlayer = try? AVAudioPlayer(data: data)
-            self.clickPlayer?.prepareToPlay()
+            clickPlayer = try? AVAudioPlayer(data: data)
+            clickPlayer?.prepareToPlay()
         }
     }
     private func keyFeedback(_ text: String) {
-        guard text.count == 1,
-              text.rangeOfCharacter(from: CharacterSet.alphanumerics) != nil else { return }
+        guard text.count == 1 else { return }
+        // Insert/drop ho chuka hai; feedback foran, lekin halka sa kaam hai
+        // is liye typing delay nahi aata. Level 10 par bhi mehsoos/sunai de,
+        // is liye volume/intensity seedhi line ki bajaye sqrt curve par hai.
         if vibrateLevel > 0 {
-            let level = vibrateLevel
-            DispatchQueue.main.async { [weak self] in
-                guard let self = self else { return }
-                if self.hapticGen == nil {
-                    self.hapticGen = UIImpactFeedbackGenerator(style: level < 34 ? .medium : .heavy)
-                    self.hapticGen?.prepare()
-                }
-                self.hapticGen?.impactOccurred(intensity: max(0.35, CGFloat(level) / 100.0))
-                self.hapticGen?.prepare()
-            }
+            if hapticGen == nil { hapticGen = UIImpactFeedbackGenerator(style: .heavy) }
+            hapticGen?.impactOccurred(intensity: 0.3 + 0.7 * CGFloat(vibrateLevel) / 100.0)
+            hapticGen?.prepare()
         }
         if soundLevel > 0 {
-            let level = soundLevel
-            audioQueue.async { [weak self] in
-                guard let self = self, let player = self.clickPlayer else { return }
-                player.volume = Float(level) / 100.0
+            if clickPlayer == nil { prepareFeedback() }
+            if let player = clickPlayer {
+                player.volume = Float(sqrt(Double(soundLevel) / 100.0))
                 if player.isPlaying { player.currentTime = 0 }
                 player.play()
             }
         }
     }
 
+    private func loadBackground() {
+        let custom = shared.data(forKey: "bg_image_data") ?? UserDefaults.standard.data(forKey: "bg_image_data")
+        let data = custom ?? Data(base64Encoded: BgImage.base64, options: .ignoreUnknownCharacters)
+        guard let data = data, data.count > 0, let img = UIImage(data: data) else { return }
+        applyBg(img)
+    }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        // Pehle saved levels, phir clipboard sync (app ki taaza values jeetengi)
+        if let v = shared.object(forKey: "vibrate_level") as? NSNumber { vibrateLevel = min(100, max(0, v.intValue)) }
+        if let v = shared.object(forKey: "sound_level") as? NSNumber { soundLevel = min(100, max(0, v.intValue)) }
         importClipboardSync()
+        loadBackground()
         if let d = shared.data(forKey: "shortcut_dict"),
            let arr = try? JSONDecoder().decode([[String]].self, from: d) { dictEntries = arr }
         // Dobara likhna shuru: pehla letter hamesha capital
@@ -506,7 +518,9 @@ class KeyboardViewController: UIInputViewController {
         super.textDidChange(textInput)
         let wasUpper = uppercase
         checkAutoCap()
-        if unlocked && uppercase != wasUpper && mode == 0 { rebuild() }
+        // Cursor drag ke darmiyan rebuild hua to drag toot jata hai aur
+        // cursor wahan nahi rukta jahan user chorta hai.
+        if unlocked && !cursorMode && uppercase != wasUpper && mode == 0 { refreshLetterCase() }
     }
     private func checkAutoCap() {
         let before = textDocumentProxy.documentContextBeforeInput ?? ""
@@ -937,31 +951,72 @@ class KeyboardViewController: UIInputViewController {
             rebuild()
         }
     }
+    // Cursor popup: space daba kar drag karo to iPhone trackpad ki tarah
+    // keys halki ho jati hain aur uper popup ungli ke saath chalta hai.
+    // Ungli jahan choro, cursor bilkul wahi rukta hai — wapas nahi jata,
+    // space bhi nahi lagta.
+    private func showCursorPopup(at loc: CGPoint) {
+        let moved = cursorMoved == 0 && cursorMovedY == 0 ? "\u{25c0} \u{25b6}"
+            : "\(cursorMoved > 0 ? "+" : "")\(cursorMoved)" + (cursorMovedY != 0 ? "  \(cursorMovedY > 0 ? "\u{25bc}" : "\u{25b2}")\(abs(cursorMovedY))" : "")
+        if previewView == nil {
+            let bubble = UIView()
+            bubble.backgroundColor = UIColor(red: 0.32, green: 0.32, blue: 0.34, alpha: 0.97)
+            bubble.layer.cornerRadius = 13
+            bubble.layer.shadowColor = UIColor.black.cgColor
+            bubble.layer.shadowOpacity = 0.45
+            bubble.layer.shadowRadius = 6
+            bubble.layer.shadowOffset = CGSize(width: 0, height: 2)
+            bubble.isUserInteractionEnabled = false
+            let lab = UILabel()
+            lab.textColor = UIColor.white
+            lab.font = UIFont.boldSystemFont(ofSize: 24)
+            lab.textAlignment = .center
+            lab.isUserInteractionEnabled = false
+            bubble.addSubview(lab)
+            view.addSubview(bubble)
+            previewView = bubble; previewLabel = lab
+        }
+        guard let bubble = previewView, let lab = previewLabel else { return }
+        lab.text = moved
+        let pw: CGFloat = 110, ph: CGFloat = 56
+        let x = min(max(2, loc.x - pw / 2), max(2, view.bounds.width - pw - 2))
+        let y = max(0, loc.y - ph - 46)
+        bubble.frame = CGRect(x: x, y: y, width: pw, height: ph)
+        lab.frame = bubble.bounds
+        bubble.isHidden = false
+        view.bringSubviewToFront(bubble)
+    }
+
     @objc private func spacePan(_ g: UIPanGestureRecognizer) {
         let loc = g.location(in: view)
         switch g.state {
         case .began:
-            // Drag shuru hote hi cursor mode; sirf tap par space lagega (keyUp).
             pendingSpace = false; cursorMode = true
             cursorStartX = loc.x; cursorStartY = loc.y; cursorMoved = 0; cursorMovedY = 0
-            hidePreview()
+            for b in buttons { b.alpha = 0.3 }
+            showCursorPopup(at: loc)
         case .changed:
             guard cursorMode else { return }
-            // Left/right: character by character.
-            let steps = Int((loc.x - cursorStartX) / 14)
+            // Left/right: 9pt = 1 character, round karke taake choti
+            // harkat par bhi cursor theek jagah rukay, jump na kare.
+            let steps = Int(((loc.x - cursorStartX) / 9).rounded())
             let diff = steps - cursorMoved
             if diff != 0 {
                 textDocumentProxy.adjustTextPosition(byCharacterOffset: diff)
                 cursorMoved = steps
             }
-            // Uper/neeche: line by line, apni marzi se kahin bhi le jao.
-            let ySteps = Int((loc.y - cursorStartY) / 28)
+            // Uper/neeche: 36pt = 1 line.
+            let ySteps = Int(((loc.y - cursorStartY) / 36).rounded())
             var yDiff = ySteps - cursorMovedY
             while yDiff > 0 { moveCursorVertical(down: true); yDiff -= 1 }
             while yDiff < 0 { moveCursorVertical(down: false); yDiff += 1 }
             cursorMovedY = ySteps
+            showCursorPopup(at: loc)
         default:
+            // Jahan chora, cursor wahi ruk gaya. Popup band, keys wapas.
             cursorMode = false; pendingSpace = false
+            for b in buttons { b.alpha = 1 }
+            hidePreview()
         }
     }
 
@@ -1055,16 +1110,16 @@ class KeyboardViewController: UIInputViewController {
             alphabetCount = 0; typedBuffer = ""; autoCapNext = true
         case "SPACE":
             pendingSpace = true; cursorMode = false
-        case "LIMIT_MINUS":
-            alphabetLimit = max(1, alphabetLimit - 1)
+        case "LIMIT_MINUS", "LIMIT_PLUS":
+            alphabetLimit = action == "LIMIT_MINUS" ? max(1, alphabetLimit - 1) : min(20, alphabetLimit + 1)
             alphabetCount = 0
             UserDefaults.standard.set(alphabetLimit, forKey: "alphabet_limit")
-            rebuild()
-        case "LIMIT_PLUS":
-            alphabetLimit = min(20, alphabetLimit + 1)
-            alphabetCount = 0
-            UserDefaults.standard.set(alphabetLimit, forKey: "alphabet_limit")
-            rebuild()
+            // Rebuild nahi: emoji keyboard change nahi hoga, scroll wahi rahega.
+            // Sirf Limit wala header button in-place update karo.
+            for i in keys.indices where i < buttons.count && keys[i].title.hasPrefix("Limit:") {
+                keys[i].title = "Limit: \(alphabetLimit)"
+                buttons[i].setTitle(keys[i].title, for: .normal)
+            }
         case "SHIFT":
             let now = Date().timeIntervalSince1970
             if capsLock {
@@ -1182,13 +1237,13 @@ class KeyboardViewController: UIInputViewController {
             // agar ye kisi shortcut ki shuruaat hai to drop roko, pura shortcut banne do
             let lower = typedBuffer.lowercased()
             if dictEntries.contains(where: { $0[0].lowercased().hasPrefix(lower) && $0[0].count > lower.count }) {
-                if uppercase != wasUpper { rebuild() }
+                if uppercase != wasUpper && mode == 0 { refreshLetterCase() }
                 keyFeedback(text)
                 return
             }
             // Limit 1 par drop foran capital rebuild karega, darmiyan wala
             // rebuild skip — typing mein delay nahi aayega.
-            if uppercase != wasUpper && !(autoSend && alphabetLimit <= 1) { rebuild() }
+            if uppercase != wasUpper && mode == 0 { refreshLetterCase() }
         } else {
             typedBuffer = ""
         }
