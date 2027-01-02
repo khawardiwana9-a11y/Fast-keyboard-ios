@@ -99,7 +99,7 @@ struct CropView: View {
         VStack(spacing: 14) {
             Text("Picture adjust karo").font(.title2).bold()
             Text("Drag karke uper neeche left right karo, pinch se bara/chota")
-                .font(.footnote).foregroundColor(.primary.opacity(0.78)).multilineTextAlignment(.center)
+                .font(.footnote).foregroundColor(Color.primary.opacity(0.78)).multilineTextAlignment(.center)
             ZStack {
                 Color.black
                 Image(uiImage: image)
@@ -190,7 +190,7 @@ struct DictionaryView: View {
     var body: some View {
         VStack(spacing: 14) {
             Text("Dictionary").font(.largeTitle).bold()
-            Text("Shortcut type karo, pura word auto drop ho jayega").foregroundColor(.primary.opacity(0.78))
+            Text("Shortcut type karo, pura word auto drop ho jayega").foregroundColor(Color.primary.opacity(0.78))
             TextField("Word (maslan Pakistan)", text: $word)
                 .focused($fieldFocused)
                 .autocapitalization(.words).disableAutocorrection(true)
@@ -224,7 +224,7 @@ struct DictionaryView: View {
                 }
                 .onDelete { idx in entries.remove(atOffsets: idx); save() }
             }
-        }.padding().background(Color(UIColor.systemBackground)).foregroundColor(.primary).onAppear { load() }
+        }.padding().background(Color(uiColor: UIColor.systemBackground)).foregroundColor(.primary).onAppear { load() }
         // Likhne ki jagah ke ilawa kahin bhi click karo, keyboard band ho jayega.
         .background(Color.clear.contentShape(Rectangle()).onTapGesture { dismissKeyboard() })
         .toolbar {
@@ -269,18 +269,18 @@ struct ContentView: View {
             VStack {
                 HStack { Button("< Back") { showDict = false }; Spacer() }.padding(.horizontal)
                 DictionaryView()
-            }.background(Color(UIColor.systemBackground)).foregroundColor(.primary)
+            }.background(Color(uiColor: UIColor.systemBackground)).foregroundColor(.primary)
         } else {
         GeometryReader { geo in
         ZStack {
-            Color(UIColor.systemBackground).ignoresSafeArea()
+            Color(uiColor: UIColor.systemBackground).ignoresSafeArea()
             if let data = Data(base64Encoded: BgImage.base64, options: .ignoreUnknownCharacters),
                let bg = UIImage(data: data) {
                 // Pic bilkul middle mein, screen se bahir nahi jayegi
                 Image(uiImage: bg).resizable().scaledToFill()
                     .frame(width: geo.size.width, height: geo.size.height)
                     .clipped()
-                (colorScheme == .dark ? Color.black.opacity(0.55) : Color.white.opacity(0.68))
+                Color(uiColor: colorScheme == .dark ? UIColor.black.withAlphaComponent(0.55) : UIColor.white.withAlphaComponent(0.68))
                     .frame(width: geo.size.width, height: geo.size.height)
             }
         ScrollView {
@@ -288,7 +288,7 @@ struct ContentView: View {
             Text("\u{13029}𝐀𝐑\u{1302a}").font(.system(size: 22, weight: .bold)).foregroundColor(.primary)
                 .frame(maxWidth: .infinity, alignment: .center)
             Text("Fast Keyboard").font(.largeTitle).bold().foregroundColor(.primary)
-            Text("Version 3.9").foregroundColor(.primary.opacity(0.72))
+            Text("Version 3.9").foregroundColor(Color.primary.opacity(0.72))
             if !unlocked {
                 Text("Keyboard lock hai. Code daalo phir unlock hoga.").multilineTextAlignment(.center)
                 SecureField("Code", text: $codeInput)
@@ -305,7 +305,7 @@ struct ContentView: View {
                 }.font(.system(size: 20, weight: .bold)).padding(.horizontal, 40).padding(.vertical, 12)
                  .background(Color.blue).foregroundColor(.white).cornerRadius(10)
                 Text("Note: keyboard pehli dafa khulne par wahan bhi ek dafa code daalna hoga.")
-                    .font(.footnote).foregroundColor(.primary.opacity(0.78)).multilineTextAlignment(.center)
+                    .font(.footnote).foregroundColor(Color.primary.opacity(0.78)).multilineTextAlignment(.center)
             } else {
                 Toggle("Auto-Send", isOn: $autoSend).frame(maxWidth: .infinity, alignment: .center)
                     .onChange(of: autoSend) { v in
@@ -314,7 +314,7 @@ struct ContentView: View {
                     }
                 Text(autoSend ? "ON: har letter/digit direct drop hoga, shortcut word OFF rahega."
                               : "OFF: shortcut word ON rahega, Pp likhne par pura word drop hoga.")
-                    .multilineTextAlignment(.center).foregroundColor(.primary.opacity(0.78))
+                    .multilineTextAlignment(.center).foregroundColor(Color.primary.opacity(0.78))
                     .frame(maxWidth: .infinity, alignment: .center)
                 Button("📖 Dictionary") { showDict = true }
                     .font(.system(size: 21, weight: .bold)).padding(.horizontal, 44).padding(.vertical, 14)
@@ -345,7 +345,7 @@ struct ContentView: View {
                     .background(Color.orange).foregroundColor(.white).cornerRadius(12)
                 }
                 Text("Picture lagane ke baad keyboard ek dafa kholo, background lag jayega.")
-                    .font(.footnote).foregroundColor(.primary.opacity(0.78)).multilineTextAlignment(.center).frame(maxWidth: .infinity, alignment: .center)
+                    .font(.footnote).foregroundColor(Color.primary.opacity(0.78)).multilineTextAlignment(.center).frame(maxWidth: .infinity, alignment: .center)
                 VStack {
                     Text("Vibrate: \(Int(vibrate))").bold().foregroundColor(.primary)
                     Slider(value: $vibrate, in: 0...100, step: 1) { editing in
@@ -359,9 +359,9 @@ struct ContentView: View {
                     .accentColor(.green)
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 16)
-                    .background(colorScheme == .dark ? Color.black.opacity(0.45) : Color.white.opacity(0.72))
+                    .background(Color(uiColor: colorScheme == .dark ? UIColor.black.withAlphaComponent(0.45) : UIColor.white.withAlphaComponent(0.72)))
                     .cornerRadius(12)
-                    Text("0 = band, 100 = tez. Keyboard kholne par sync hoga.").font(.footnote).foregroundColor(.primary.opacity(0.78)).multilineTextAlignment(.center).frame(maxWidth: .infinity, alignment: .center)
+                    Text("0 = band, 100 = tez. Keyboard kholne par sync hoga.").font(.footnote).foregroundColor(Color.primary.opacity(0.78)).multilineTextAlignment(.center).frame(maxWidth: .infinity, alignment: .center)
                     .onChange(of: vibrate) { v in
                         sharedDefaults().set(Int(v), forKey: "vibrate_level")
                         UserDefaults.standard.set(Int(v), forKey: "vibrate_level")
@@ -374,9 +374,9 @@ struct ContentView: View {
                     .accentColor(.green)
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 16)
-                    .background(colorScheme == .dark ? Color.black.opacity(0.45) : Color.white.opacity(0.72))
+                    .background(Color(uiColor: colorScheme == .dark ? UIColor.black.withAlphaComponent(0.45) : UIColor.white.withAlphaComponent(0.72)))
                     .cornerRadius(12)
-                    Text("0 = band, 100 = tez awaz. Keyboard kholne par sync hoga.").font(.footnote).foregroundColor(.primary.opacity(0.78)).multilineTextAlignment(.center).frame(maxWidth: .infinity, alignment: .center)
+                    Text("0 = band, 100 = tez awaz. Keyboard kholne par sync hoga.").font(.footnote).foregroundColor(Color.primary.opacity(0.78)).multilineTextAlignment(.center).frame(maxWidth: .infinity, alignment: .center)
                     .onChange(of: sound) { v in
                         sharedDefaults().set(Int(v), forKey: "sound_level")
                         UserDefaults.standard.set(Int(v), forKey: "sound_level")
